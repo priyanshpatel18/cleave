@@ -2,7 +2,7 @@ import { Metadata } from "next";
 
 const { title, description, ogImage, baseURL, appName } = {
   title:
-    "CLEAVE | On-chain Options on MagicBlock — Solana Options DEX",
+    "CLEAVE | On-chain Options on MagicBlock - Solana Options DEX",
   description:
     "The first options venue on Solana where market makers can structurally exist. Cash-settled European options on SOL with sub-50ms quote refresh, per-block IV surface, and 1ms blocks via MagicBlock Ephemeral Rollups.",
   baseURL: "https://cleave.markets",

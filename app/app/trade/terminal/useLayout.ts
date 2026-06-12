@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 
 // Shared terminal layout store. The switcher lives in the navbar (Header)
 // while the panels render in TerminalView, so the active layout is held in a
-// module-scoped external store both can read — same pattern as
+// module-scoped external store both can read - same pattern as
 // useActiveMarket(). Persisted to localStorage and animated via the View
 // Transitions API when available.
 export type Layout = 1 | 2 | 3 | 4;

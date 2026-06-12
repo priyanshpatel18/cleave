@@ -1,9 +1,9 @@
-//! Health derivations — pure functions, unit-tested. The monitor records raw
+//! Health derivations - pure functions, unit-tested. The monitor records raw
 //! numbers; thresholds and display states belong to the dashboard.
 
 use cleave_sdk::types::Obs;
 
-/// Samples whose publish_time falls in `[now - window, now]` — the count the
+/// Samples whose publish_time falls in `[now - window, now]` - the count the
 /// program's `settle_expiry` would accept if expiry were now (before the
 /// confidence filter).
 pub fn samples_in_window(samples: &[Obs], now_ts: i64, window_secs: i64) -> u32 {

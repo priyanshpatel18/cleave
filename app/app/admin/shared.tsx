@@ -5,7 +5,7 @@
 import { cn } from "@/lib/utils";
 import type { VenueHealth } from "@/lib/cleave/admin";
 
-// Display thresholds only — the chain enforces its own limits.
+// Display thresholds only - the chain enforces its own limits.
 export const ORACLE_WARN_SECS = 180;
 export const ORACLE_BAD_SECS = 600;
 /** settle_expiry needs >= 3 in-window samples (MIN_TWAP_SAMPLES). */

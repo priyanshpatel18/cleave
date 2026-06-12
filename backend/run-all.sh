@@ -24,7 +24,7 @@ if [[ -f .env ]]; then
   source .env
   set +a
 else
-  echo "warn: backend/.env not found — using defaults (cp .env.example .env)" >&2
+  echo "warn: backend/.env not found - using defaults (cp .env.example .env)" >&2
 fi
 
 # ---------- postgres ----------
@@ -40,7 +40,7 @@ echo "    postgres ready on :5433"
 # so a freshly deployed program starts from a clean slate. Services re-apply
 # the schema on boot (db::migrate), so nothing else is needed.
 if [[ "${CLEAN_DB:-}" =~ ^(1|true|yes)$ ]]; then
-  echo "==> CLEAN_DB=${CLEAN_DB} — dropping schema 'public'"
+  echo "==> CLEAN_DB=${CLEAN_DB} - dropping schema 'public'"
   docker exec cleave-postgres psql -U cleave -d cleave -q -c \
     "DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT ALL ON SCHEMA public TO cleave, public;"
   echo "    db wiped; schema re-applies on service boot"
@@ -58,7 +58,7 @@ cargo build --quiet
 if [[ "${CLEAVE_RUN_MM:-0}" == "1" && "${CLEAVE_SKIP_PREFLIGHT:-0}" != "1" ]]; then
   echo "==> MM funding pre-flight"
   if ! ./target/debug/cleave-preflight; then
-    echo "error: pre-flight failed — fund the MM token accounts (or set CLEAVE_SKIP_PREFLIGHT=1 to bypass)" >&2
+    echo "error: pre-flight failed - fund the MM token accounts (or set CLEAVE_SKIP_PREFLIGHT=1 to bypass)" >&2
     exit 1
   fi
 fi
@@ -66,15 +66,15 @@ fi
 # ---------- optional on-chain market nuke ----------
 # NUKE_MARKETS=true|1|yes closes every on-chain market before starting services
 # (cancels orders, undelegates ER accounts, reclaims collateral, deletes PDAs).
-# DESTRUCTIVE — for local/devnet debug resets only. Never use on mainnet.
+# DESTRUCTIVE - for local/devnet debug resets only. Never use on mainnet.
 if [[ "${NUKE_MARKETS:-}" =~ ^(1|true|yes)$ ]]; then
   echo ""
   echo "  ╔══════════════════════════════════════════════════════════╗"
-  echo "  ║  ⚠   WARNING: NUKE_MARKETS — DESTROYING ALL MARKETS ⚠  ║"
+  echo "  ║  ⚠   WARNING: NUKE_MARKETS - DESTROYING ALL MARKETS ⚠  ║"
   echo "  ║  This is a DEBUG-ONLY flag. Do NOT use on mainnet.      ║"
   echo "  ╚══════════════════════════════════════════════════════════╝"
   echo ""
-  echo "==> NUKE_MARKETS=${NUKE_MARKETS} — closing all on-chain markets"
+  echo "==> NUKE_MARKETS=${NUKE_MARKETS} - closing all on-chain markets"
   ./target/debug/cleave-nuke --confirm
   echo "    nuke complete"
   echo ""
@@ -82,10 +82,8 @@ fi
 
 # ---------- services ----------
 SERVICES=(gateway indexer monitor keeper pricing settlement liquidator lister)
-# The hedger pair is MM-only plumbing: cleave-hedger computes the book's net
-# delta (read-only), hedger-flash maintains the offsetting Flash Trade perp
-# (paper unless FLASH_HEDGE_LIVE=1). Neither runs without the MM.
-[[ "${CLEAVE_RUN_MM:-0}" == "1" ]] && SERVICES+=(mm hedger)
+# The reference market maker is opt-in and does not run without CLEAVE_RUN_MM=1.
+[[ "${CLEAVE_RUN_MM:-0}" == "1" ]] && SERVICES+=(mm)
 
 # Job control on: each background pipeline gets its own process group, so
 # killing -PID takes down the service binary AND its log-prefixer together.
@@ -118,11 +116,6 @@ for svc in "${SERVICES[@]}"; do
 done
 
 if [[ "${CLEAVE_RUN_MM:-0}" == "1" ]]; then
-  (cd hedger-flash && exec bun run index.ts) 2>&1 | prefix_logs "hedge-exec" &
-  pid=$!
-  PIDS+=("$pid")
-  echo "==> started hedge-exec (pid $pid, $([[ "${FLASH_HEDGE_LIVE:-0}" == "1" ]] && echo live || echo paper) mode)"
-
   # Extra market makers (mm2..mm4): one cleave-mm instance per configured
   # CLEAVE_MM{n}_KEYPAIR (see setup-mms.sh). Per-instance overrides fall back
   # to the global CLEAVE_MM_* values; MODE=taker turns one into a flow bot.

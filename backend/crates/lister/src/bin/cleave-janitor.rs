@@ -1,4 +1,4 @@
-//! One-shot admin janitor for parked markets — the manual `close_*` path the
+//! One-shot admin janitor for parked markets - the manual `close_*` path the
 //! settlement service points at when a series can never settle (too few TWAP
 //! samples post-expiry). For each market it:
 //!
@@ -9,7 +9,7 @@
 //!
 //! Every close instruction is lossless by construction on-chain (refuses on
 //! OI, resting orders, fees, token dust), so the worst a wrong invocation can
-//! do is fail — it cannot orphan funds. Positions other than the admin's are
+//! do is fail - it cannot orphan funds. Positions other than the admin's are
 //! NOT touched; a market with third-party positions reports and skips.
 //!
 //!   cargo run -p cleave-lister --bin cleave-janitor -- <MARKET ...>
@@ -63,7 +63,7 @@ async fn wait_undelegated(base: &Rpc, key: &Address, what: &str) -> Result<()> {
         }
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
     }
-    bail!("{what} still delegated after 60s — is the ER committing?")
+    bail!("{what} still delegated after 60s - is the ER committing?")
 }
 
 async fn clean(rpc: &DualRpc, signer: &Keypair, market_key: Address, execute: bool) -> Result<()> {
@@ -73,7 +73,7 @@ async fn clean(rpc: &DualRpc, signer: &Keypair, market_key: Address, execute: bo
 
     let m_acc = fetch(base, &market_key).await?;
     if !m_acc.exists {
-        println!("    market account gone — nothing to do");
+        println!("    market account gone - nothing to do");
         return Ok(());
     }
     let m = Market::from_bytes(&m_acc.data).context("decode Market")?;
@@ -112,7 +112,7 @@ async fn clean(rpc: &DualRpc, signer: &Keypair, market_key: Address, execute: bo
         let p = Position::from_bytes(&pos_acc.data).context("decode Position")?;
         if p.long_size != 0 || p.short_size != 0 || p.committed_short != 0 {
             println!(
-                "    !! admin position has size (long={} short={} committed={}) — close_position will refuse; skipping market",
+                "    !! admin position has size (long={} short={} committed={}) - close_position will refuse; skipping market",
                 p.long_size, p.short_size, p.committed_short
             );
             return Ok(());
@@ -197,7 +197,7 @@ async fn clean(rpc: &DualRpc, signer: &Keypair, market_key: Address, execute: bo
             base.send_ixs(signer, &[ix]).await.context(what.to_string())?;
         }
     }
-    println!("    {}", if execute { "CLOSED — rent refunded to admin" } else { "dry-run only; re-run with --execute" });
+    println!("    {}", if execute { "CLOSED - rent refunded to admin" } else { "dry-run only; re-run with --execute" });
     Ok(())
 }
 

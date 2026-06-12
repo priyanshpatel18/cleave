@@ -229,7 +229,7 @@ export default function Chart({
     // Re-mounts on timeframe/theme switch; candles re-accumulate live.
   }, [interval, resolvedTheme]);
 
-  // Timezone switches relabel in place via applyOptions — a remount would
+  // Timezone switches relabel in place via applyOptions - a remount would
   // wipe the session's accumulated candles (no backfill).
   useEffect(() => {
     chartRef.current?.applyOptions(timezoneOptions(timeZone));

@@ -123,7 +123,7 @@ async fn main() -> Result<()> {
                 }
                 if t.amount < required {
                     eprintln!(
-                        "    ✗ {:<4} {}  USDC {:.2} < required {:.2} ({} micro/market × {} markets) — fund {}",
+                        "    ✗ {:<4} {}  USDC {:.2} < required {:.2} ({} micro/market × {} markets) - fund {}",
                         mm.label, mm.pubkey,
                         t.amount as f64 / 1e6, required as f64 / 1e6,
                         mm.deposit_micro, n_markets, token
@@ -148,12 +148,12 @@ async fn main() -> Result<()> {
         }
     }
 
-    // Keeper token mint sanity — settlement/liquidator/nuke withdraw to it.
+    // Keeper token mint sanity - settlement/liquidator/nuke withdraw to it.
     if let (Some(keeper), Some(want)) = (env_addr("CLEAVE_KEEPER_TOKEN"), mint) {
         match rpc.base.token_account_info(&keeper).await {
             Ok(Some(t)) if t.mint != want => {
                 eprintln!(
-                    "    ✗ keeper    CLEAVE_KEEPER_TOKEN {} holds mint {} but markets use {} — \
+                    "    ✗ keeper    CLEAVE_KEEPER_TOKEN {} holds mint {} but markets use {} - \
                      settlement withdrawals will revert (WrongCollateralMint)",
                     keeper, t.mint, want
                 );
@@ -172,6 +172,6 @@ async fn main() -> Result<()> {
         eprintln!("  Pre-flight FAILED: {failures} problem(s) above. Fund the accounts or fix the env, then re-run.");
         std::process::exit(1);
     }
-    eprintln!("  Pre-flight OK — all MM wallets funded.");
+    eprintln!("  Pre-flight OK - all MM wallets funded.");
     Ok(())
 }

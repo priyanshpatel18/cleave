@@ -52,7 +52,7 @@ export function createErRpc(): Rpc<SolanaRpcApi> {
  * A kit signer backed by a wallet-adapter wallet. Beyond the standard
  * `TransactionPartialSigner` (so the generated instruction builders accept it),
  * it exposes `signFullTransaction`, which returns the *exact* wire bytes the
- * wallet signed — the send path must transmit those, never re-serialize its own
+ * wallet signed - the send path must transmit those, never re-serialize its own
  * message and bolt the signature on (a priority-fee injection or any other
  * wallet-side edit would then desync the signature → "signature verification
  * failure").
@@ -83,7 +83,7 @@ export function kitSignerFromWallet(
   const kitAddress = address(publicKey.toBase58());
 
   // Reconstruct a v1 tx from the compiled message, have the wallet sign it,
-  // and hand back whatever it signed — message AND signatures together.
+  // and hand back whatever it signed - message AND signatures together.
   async function signWallet(
     messageBytes: ReadonlyUint8Array | ReadonlyArray<number>
   ): Promise<VersionedTransaction> {
@@ -132,7 +132,7 @@ export function kitSignerFromWallet(
       const sig = idx >= 0 ? signed.signatures[idx] : undefined;
       if (!sig || sig.length !== 64 || sig.every((b) => b === 0)) {
         throw new Error(
-          "wallet returned an unsigned transaction (no fee-payer signature) — " +
+          "wallet returned an unsigned transaction (no fee-payer signature) - " +
             "the wallet may not support signing this transaction, be locked, or " +
             "be on the wrong network"
         );
@@ -217,7 +217,7 @@ async function signAndSend(
   // "Transaction signature verification failure" without this log, the bundle
   // is stale (hard-refresh / restart the dev server).
   console.debug(
-    "[cleave tx] signAndSend v2 — reqSigs=%d wireBytes=%d",
+    "[cleave tx] signAndSend v2 - reqSigs=%d wireBytes=%d",
     compiled.messageBytes[1],
     signedBytes.length
   );
@@ -236,7 +236,7 @@ async function signAndSend(
       console.error("[cleave tx] sendTransaction failed", e);
       throw new Error(
         `${e instanceof Error ? e.message : String(e)}${
-          detail !== "{}" ? ` — ${detail}` : ""
+          detail !== "{}" ? ` - ${detail}` : ""
         }`
       );
     });

@@ -151,69 +151,6 @@ export async function fetchRestMarkets(): Promise<RestMarket[]> {
 }
 
 /**
- * Delta hedger service (`cleave-hedger` on :8790, MM-only). Strictly optional:
- * fetch failures mean "hedger not running" and the panel doesn't render.
- */
-export interface HedgerMarketDelta {
-  market: string;
-  expiry_ts: number;
-  contracts_net: number;
-  option_delta: number;
-  delta_sol: number;
-}
-
-export interface FlashLegState {
-  live: boolean;
-  venue: string;
-  pool: string;
-  position_sol: number;
-  entry_price_usd: number;
-  mark_price_usd: number;
-  unrealized_pnl_usd: number;
-  realized_pnl_usd: number;
-  fills: number;
-  live_error: string | null;
-  updated_ts: number;
-}
-
-export interface HedgerStatus {
-  ts: number;
-  mm: string;
-  markets: HedgerMarketDelta[];
-  net_delta_sol: number;
-  target_hedge_sol: number;
-  min_hedge_sol: number;
-  spot_usd: number;
-  hedge_venue: string;
-  mode: "paper" | "live";
-  flash: FlashLegState | null;
-}
-
-export function hedgerHttpUrl(): string | null {
-  const explicit = process.env.NEXT_PUBLIC_CLEAVE_HEDGER_HTTP;
-  if (explicit) return explicit.replace(/\/$/, "");
-  const gateway = gatewayHttpUrl();
-  if (!gateway) return null;
-  try {
-    const u = new URL(gateway);
-    u.port = "8790";
-    return u.toString().replace(/\/$/, "");
-  } catch {
-    return null;
-  }
-}
-
-export async function fetchHedgerStatus(): Promise<HedgerStatus> {
-  const base = hedgerHttpUrl();
-  if (!base) throw new Error("hedger not configured");
-  const res = await fetch(`${base}/status`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`/status: ${res.status}`);
-  const data = (await res.json()) as HedgerStatus;
-  if (typeof data.net_delta_sol !== "number") throw new Error("hedger warming up");
-  return data;
-}
-
-/**
  * Gateway's own market->wire-idx mapping (`/indices`): use THIS for trading and
  * WS subscriptions; `/markets` is the indexer's DB snapshot for history views.
  */

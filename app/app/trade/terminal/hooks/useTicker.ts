@@ -62,7 +62,7 @@ export function useTicker(_symbol: string): TickerData | null {
     price: fmt(s.last),
     // Change carries 5dp so micro-moves (5th decimal) register even while
     // prices display at 2dp. Pct renders at 2dp; the leading "-" falls out of
-    // the signed value (no "+" on gains — color already signals direction).
+    // the signed value (no "+" on gains - color already signals direction).
     change: sign + change.toFixed(5),
     changePct:
       s.open > 0 ? `${((change / s.open) * 100).toFixed(2)}%` : "-",

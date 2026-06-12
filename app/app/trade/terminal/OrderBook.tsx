@@ -7,7 +7,7 @@ import { useRecentTrades } from "./hooks/useRecentTrades";
 
 const PRICE_SCALE = 1_000_000;
 // On-chain order `amount` is in WHOLE contracts (1 contract = 1 SOL notional;
-// see app/lib/cleave/order.ts), NOT lamports — book qty is already in SOL units.
+// see app/lib/cleave/order.ts), NOT lamports - book qty is already in SOL units.
 const SIZE_SCALE = 1;
 
 const fp = (n: number) =>

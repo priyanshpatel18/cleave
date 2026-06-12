@@ -8,9 +8,9 @@ L1's ~400ms blocks let takers pick market makers off faster than MMs can refresh
 
 | Directory | What it contains |
 | --- | --- |
-| [`programs/cleave`](./programs/cleave) | Anchor program — the on-chain protocol: Market, per-strike order book (CLOB), Position/Portfolio, marks, oracle observations, settlement. |
-| [`app`](./app) | Next.js trader UI and MM dashboard — option chain grid, IV smile chart, position panel, MM quote heatmap. See [`app/README.md`](./app/README.md). |
-| [`backend`](./backend) | Off-chain Rust services (indexer, gateway, keeper, liquidator, settlement, pricing, MM, lister, monitor, hedger). See [`backend/README.md`](./backend/README.md). |
+| [`programs/cleave`](./programs/cleave) | Anchor program - the on-chain protocol: Market, per-strike order book (CLOB), Position/Portfolio, marks, oracle observations, settlement. |
+| [`app`](./app) | Next.js trader UI and MM dashboard - option chain grid, IV smile chart, position panel, MM quote heatmap. See [`app/README.md`](./app/README.md). |
+| [`backend`](./backend) | Off-chain Rust services (indexer, gateway, keeper, liquidator, settlement, pricing, MM, lister, monitor). See [`backend/README.md`](./backend/README.md). |
 | [`sdk`](./sdk) | Generated TypeScript + Rust client SDKs (Codama, one IDL → two clients). See [`sdk/README.md`](./sdk/README.md). |
 | [`tests`](./tests) | Anchor integration tests (mocha + chai). |
 | [`scripts`](./scripts) | Developer utilities (e.g. creating a dev USDC mint). |
@@ -18,7 +18,7 @@ L1's ~400ms blocks let takers pick market makers off faster than MMs can refresh
 ## How it fits together
 
 - **Base layer** owns custody and settlement; accounts on the hot path are delegated to the **MagicBlock ER**, which owns order matching and mark updates.
-- The **program** ([`programs/cleave`](./programs/cleave)) is the single source of truth — one IDL drives both the TypeScript and Rust SDKs.
+- The **program** ([`programs/cleave`](./programs/cleave)) is the single source of truth - one IDL drives both the TypeScript and Rust SDKs.
 - The **backend** services crank the venue (oracle samples, greeks, settlement) and stream live market data to the **app** over a compact binary protocol.
 
 ## Prerequisites
@@ -79,4 +79,4 @@ See [`sdk/README.md`](./sdk/README.md) for pipeline details.
 
 ## License
 
-MIT — see [`LICENSE`](./LICENSE).
+MIT - see [`LICENSE`](./LICENSE).

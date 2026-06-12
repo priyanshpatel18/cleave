@@ -11,7 +11,7 @@ import {
 /**
  * Admin login: POST {wallet, message, signature(base64)}.
  *
- * The wallet must PROVE key ownership — `message` is signed client-side by
+ * The wallet must PROVE key ownership - `message` is signed client-side by
  * the wallet (ed25519, verified here with WebCrypto) and must embed the same
  * wallet + a fresh timestamp, so a captured request can't be replayed later
  * and one wallet can't claim another's pubkey. On success a signed httpOnly

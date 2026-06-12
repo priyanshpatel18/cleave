@@ -303,14 +303,14 @@ async fn ensure_market(
                     );
                 }
                 Err(e) => {
-                    // The pre-check returned None but init failed — most likely the
+                    // The pre-check returned None but init failed - most likely the
                     // vault or market PDA already exists (RPC lag, concurrent create,
                     // or an orphaned vault from a partial previous teardown).
                     // Re-fetch: if the market is now visible, let the next tick handle
                     // heal+delegation; if still absent, propagate the error.
                     if rpc.base.account(&market).await?.is_some() {
                         tracing::debug!(%market, err = %e,
-                            "init failed but market already exists — next tick will heal");
+                            "init failed but market already exists - next tick will heal");
                         return Ok(());
                     }
                     // Market still absent: check for orphaned vault so the log is actionable.

@@ -21,7 +21,7 @@ export interface OrderbookState extends OrderbookRaw {
 const EMPTY: OrderbookState = { asks: [], bids: [], mid: null, loading: true };
 
 /**
- * The selected instrument's REAL on-chain book from the gateway — nothing
+ * The selected instrument's REAL on-chain book from the gateway - nothing
  * else. No spot-exchange stand-in: until the instrument resolves and frames
  * arrive, the book is simply loading/empty, which is the truth.
  */

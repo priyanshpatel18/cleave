@@ -93,6 +93,6 @@ async fn main() -> Result<()> {
     }
 
     teardown::close_market(&rpc.base, &rpc.er, &signer, &m, admin_token).await?;
-    println!("\ndone — market {market_key} has been fully closed");
+    println!("\ndone - market {market_key} has been fully closed");
     Ok(())
 }

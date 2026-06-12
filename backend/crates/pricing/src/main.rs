@@ -1,4 +1,4 @@
-//! CLEAVE pricing service — feeds marks + greeks to the ER hot path. Spot comes
+//! CLEAVE pricing service - feeds marks + greeks to the ER hot path. Spot comes
 //! from the market's own Pyth pull account (`market.oracle`, the same account
 //! settlement TWAPs), with `CLEAVE_SPOT_USD` kept as an explicit override for
 //! tests and offline dev. `update_greeks` is permissionless, so the cranker key

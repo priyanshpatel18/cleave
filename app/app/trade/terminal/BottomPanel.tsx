@@ -68,7 +68,7 @@ function StatCard({ label, value }: { label: string; value: string }) {
   );
 }
 
-// Shown when no wallet is connected — turns dead space into market context.
+// Shown when no wallet is connected - turns dead space into market context.
 function MarketOverview() {
   const ticker = useTicker("SOLUSDT");
   const { trades, loading } = useRecentTrades();
@@ -273,7 +273,7 @@ function OpenOrders() {
   );
 }
 
-// The connected wallet's own fills on the cleave protocol — never the
+// The connected wallet's own fills on the cleave protocol - never the
 // public market tape.
 function TradeHistory() {
   const { trades, loading } = useMyTrades();

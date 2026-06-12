@@ -30,7 +30,7 @@ import { usePythPrice } from "@/components/providers/pyth-price-provider";
 /**
  * LIVE option chain: one row per strike of the active expiry, call side left,
  * put side right. Bid/ask come from each instrument's gateway book stream,
- * mark + IV from its ticker. Clicking a side selects that instrument — the
+ * mark + IV from its ticker. Clicking a side selects that instrument - the
  * order book, depth, and ticket all follow.
  */
 
@@ -243,7 +243,7 @@ export function OptionChain() {
         </Table>
         {market.strikes.length === 0 && (
           <p className="p-4 text-muted-foreground">
-            No listed strikes for this expiry yet — the lister creates the
+            No listed strikes for this expiry yet - the lister creates the
             next series on the hour.
           </p>
         )}

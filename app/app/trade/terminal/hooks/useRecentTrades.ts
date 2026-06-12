@@ -8,7 +8,7 @@ import { subscribeTrades } from "@/lib/cleave/gateway";
 import { useActiveBookMarket } from "@/lib/cleave/markets";
 
 /**
- * Recent fills of the SELECTED instrument — venue data only.
+ * Recent fills of the SELECTED instrument - venue data only.
  *
  * Two sources merged: the indexer's REST backfill (`/fills`, polled slowly)
  * seeds history, and the gateway's binary WS Trade frames stream new prints
@@ -52,7 +52,7 @@ export function useRecentTrades(): TradesState {
   // Live prints, pushed over the WS the instant a fill lands.
   const [live, setLive] = useState<Trade[]>([]);
   useEffect(() => {
-    setLive([]); // market switched — drop the old market's prints
+    setLive([]); // market switched - drop the old market's prints
     if (idx === null) return;
     return subscribeTrades(idx, (t) => {
       const trade: Trade = {

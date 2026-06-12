@@ -3,7 +3,7 @@ name = "cleave-lister"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "CLEAVE lister: daily market-creation crank — strike ladder, init, schedule, delegate."
+description = "CLEAVE lister: daily market-creation crank - strike ladder, init, schedule, delegate."
 
 [[bin]]
 name = "cleave-lister"

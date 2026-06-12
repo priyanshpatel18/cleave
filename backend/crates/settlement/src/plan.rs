@@ -1,4 +1,4 @@
-//! Settlement sequencing — pure functions, unit-tested. After a market expires
+//! Settlement sequencing - pure functions, unit-tested. After a market expires
 //! the book must first be undelegated off the ER, then `settle_expiry` runs on
 //! the base layer. The on-chain program is authoritative; this just picks the
 //! next step to attempt.
@@ -9,13 +9,13 @@ use cleave_sdk::types::OptionKind;
 /// The next action the settlement loop should take for a market.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
-    /// Not yet expired — nothing to do.
+    /// Not yet expired - nothing to do.
     Wait,
-    /// Expired but the book is still delegated to the ER — undelegate first.
+    /// Expired but the book is still delegated to the ER - undelegate first.
     Undelegate,
-    /// Expired and book undelegated — run settle_expiry on the base layer.
+    /// Expired and book undelegated - run settle_expiry on the base layer.
     Settle,
-    /// Settlement already recorded — done.
+    /// Settlement already recorded - done.
     Done,
 }
 

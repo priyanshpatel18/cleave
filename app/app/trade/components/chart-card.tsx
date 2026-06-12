@@ -11,7 +11,7 @@ import { usePythPrice } from "@/components/providers/pyth-price-provider";
 /**
  * Spot header reads the live Pyth Lazer SOL/USD push feed on the
  * MagicBlock devnet ER (see `docs/oracles/README.md`). The candle
- * renderer itself is still a follow-up — only the spot read is wired.
+ * renderer itself is still a follow-up - only the spot read is wired.
  */
 export function ChartCard() {
   const { price, status } = usePythPrice();
@@ -74,7 +74,7 @@ export function ChartCard() {
           />
           <div className="absolute inset-0 flex items-center justify-center">
             <span className="rounded-md border border-border bg-card/70 px-2 py-1 text-[0.6875rem] text-muted-foreground backdrop-blur-sm">
-              live spot wired via Pyth Lazer — candle chart deferred
+              live spot wired via Pyth Lazer - candle chart deferred
             </span>
           </div>
         </div>

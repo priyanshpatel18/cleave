@@ -42,7 +42,7 @@ async fn wait_undelegated(rpc: &cleave_backend_core::rpc::Rpc, position: &Addres
         }
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
     }
-    bail!("position still delegated after 60s — is the ER committing state?")
+    bail!("position still delegated after 60s - is the ER committing state?")
 }
 
 async fn run(
@@ -63,7 +63,7 @@ async fn run(
 
     // --- inspect current state ---
     let acc = base.account(&position).await.context("lookup position")?
-        .ok_or_else(|| anyhow!("position account not found — run the MM first to initialize it"))?;
+        .ok_or_else(|| anyhow!("position account not found - run the MM first to initialize it"))?;
 
     let delegated = rpc::is_delegated(&acc.owner);
     println!("delegated: {delegated}");
@@ -108,7 +108,7 @@ async fn run(
         println!("  waiting for base-layer confirmation...");
         wait_undelegated(base, &position).await?;
     } else {
-        println!("\n[1/3] position not delegated — skipping undelegate");
+        println!("\n[1/3] position not delegated - skipping undelegate");
     }
 
     // Step 2: deposit on base
@@ -144,7 +144,7 @@ async fn run(
     let sig = base.send_ixs(signer, &[ix]).await.context("delegate_position")?;
     println!("  sig: {sig}");
 
-    println!("\ndone — restart the MM; the position now has {amount} micro free collateral");
+    println!("\ndone - restart the MM; the position now has {amount} micro free collateral");
     Ok(())
 }
 

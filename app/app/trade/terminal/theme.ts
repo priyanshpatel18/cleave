@@ -4,7 +4,7 @@
 // but cleave's design tokens are OKLCH CSS variables. Resolving them via
 // getComputedStyle yields a lab()/oklab() string in modern browsers, which
 // lightweight-charts' parser rejects. So we normalize every token to plain
-// rgb()/rgba() bytes through a 1x1 canvas — that keeps the terminal driven
+// rgb()/rgba() bytes through a 1x1 canvas - that keeps the terminal driven
 // by globals.css while emitting colors any consumer can parse.
 
 let _ctx: CanvasRenderingContext2D | null = null;
@@ -22,7 +22,7 @@ function getCtx(): CanvasRenderingContext2D | null {
 export function resolveColor(input: string, fallback = "#000"): string {
   if (typeof window === "undefined" || !input) return fallback;
 
-  // Normalize via a probe element first — resolves var(), named colors,
+  // Normalize via a probe element first - resolves var(), named colors,
   // oklch(), etc. into the browser's computed representation.
   const probe = document.createElement("span");
   probe.style.color = input;

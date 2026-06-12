@@ -5,12 +5,12 @@
  *
  * Realtime sources:
  *  - Gateway WS ticker (MagicBlock ER account stream): spot, mark, IV,
- *    greeks, ER slot — updates the moment the ER applies a write.
+ *    greeks, ER slot - updates the moment the ER applies a write.
  *  - venue_health via REST (1s): oracle age, TWAP cover, commit lag,
  *    base slot, OI.
  *  - Transactions: ONE getSignaturesForAddress backfill per layer, then the
  *    gateway's /admin/txs/stream SSE (logsSubscribe on ER + base) pushes
- *    each new tx as the validators land it — no polling anywhere.
+ *    each new tx as the validators land it - no polling anywhere.
  *  - A 1s wall clock drives the expiry countdown and every "ago" value.
  */
 
@@ -64,7 +64,7 @@ const TX_FETCH_LIMIT = 200;
 const TX_KEEP_MAX = 2_000;
 const PAGE_SIZE = 15;
 
-/** Wall clock ticking every second — drives countdown + ages. */
+/** Wall clock ticking every second - drives countdown + ages. */
 function useNow(): number {
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   useEffect(() => {
@@ -104,7 +104,7 @@ interface TxStreamEvent {
 /**
  * Merged transaction feed for the market address from both layers. One
  * RPC backfill per layer for history, then live events stream in over SSE
- * (the gateway holds logsSubscribe on ER + base) — the DB and RPCs are
+ * (the gateway holds logsSubscribe on ER + base) - the DB and RPCs are
  * never polled. The ER carries the hot path (cranks, greeks, fills), base
  * carries listing / oracle samples / settlement.
  */
@@ -431,7 +431,7 @@ function MarketDetail({ market }: { market: string }) {
             </span>
           </CardTitle>
           <CardDescription>
-            every transaction touching this market — MagicBlock ER (cranks, marks, fills) +
+            every transaction touching this market - MagicBlock ER (cranks, marks, fills) +
             Solana base (listing, oracle samples, settlement) · pushed live by the validators
           </CardDescription>
         </CardHeader>

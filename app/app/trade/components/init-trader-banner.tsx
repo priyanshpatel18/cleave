@@ -18,7 +18,7 @@ import { useTokenBalances } from "@/app/trade/terminal/hooks/useTokenBalances";
  */
 export function InitTraderBanner() {
   const wallet = useWallet();
-  // The real on-chain market the book panel is streaming — null until the
+  // The real on-chain market the book panel is streaming - null until the
   // gateway registry loads (don't onboard against stale/static market defs).
   const marketAddress = useActiveBookMarket()?.address ?? null;
   const readiness = useTraderReadiness(wallet, marketAddress);
@@ -33,7 +33,7 @@ export function InitTraderBanner() {
 
   async function onClick() {
     if (!marketAddress) {
-      toast.error("No live market yet — wait for the gateway to connect");
+      toast.error("No live market yet - wait for the gateway to connect");
       return;
     }
     setSubmitting(true);
@@ -62,13 +62,13 @@ export function InitTraderBanner() {
           ? "Get test USDC from the faucet (top right) first"
           : !marketAddress
             ? "Waiting for a live market"
-            : "Deposits 1,000 USDC and delegates your position — one signature"
+            : "Deposits 1,000 USDC and delegates your position - one signature"
       }
     >
       {submitting
         ? "Setting up…"
         : !funded
-          ? "Enable trading — faucet first ↗"
+          ? "Enable trading - faucet first ↗"
           : "Enable trading"}
     </Button>
   );

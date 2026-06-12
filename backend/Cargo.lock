@@ -607,23 +607,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cleave-hedger"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "borsh 1.6.1",
- "cleave-backend-core",
- "cleave-sdk",
- "serde",
- "serde_json",
- "solana-address 2.2.0",
- "tokio",
- "tower-http 0.5.2",
- "tracing",
-]
-
-[[package]]
 name = "cleave-indexer"
 version = "0.1.0"
 dependencies = [

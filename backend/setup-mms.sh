@@ -57,7 +57,7 @@ for n in $(seq 2 $((COUNT + 1))); do
       --fund-recipient --allow-unfunded-recipient -u "$URL" >/dev/null
     echo "    USDC: sent $USDC_PER_MM (ata $ata)"
   else
-    echo "    USDC: admin wallet has only $admin_usdc — faucet $USDC_PER_MM to $pk"
+    echo "    USDC: admin wallet has only $admin_usdc - faucet $USDC_PER_MM to $pk"
     echo "          at https://faucet.circle.com (Solana devnet USDC), then re-run."
   fi
 

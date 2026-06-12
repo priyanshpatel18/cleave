@@ -1,4 +1,4 @@
-//! CLEAVE market maker reference bot — quotes a symmetric ladder around each
+//! CLEAVE market maker reference bot - quotes a symmetric ladder around each
 //! market's mark on the ER hot path. Cancels the previous epoch's order ids and
 //! places the current epoch's quotes. A kill switch (`CLEAVE_MM_PAUSED=1`)
 //! cancels everything and places nothing.
@@ -84,7 +84,7 @@ async fn ensure_position(
                         tracing::warn!(
                             market = %m.market, token = %owner_token,
                             have_mint = %t.mint, want_mint = %m.data.collateral_mint,
-                            "CLEAVE_MM_TOKEN holds the wrong mint — point it at a \
+                            "CLEAVE_MM_TOKEN holds the wrong mint - point it at a \
                              token account of the market's collateral mint"
                         );
                         return false;
@@ -93,7 +93,7 @@ async fn ensure_position(
                         tracing::warn!(
                             market = %m.market, token = %owner_token,
                             balance_micro = t.amount, deposit_micro = amount,
-                            "insufficient USDC for the configured deposit — fund \
+                            "insufficient USDC for the configured deposit - fund \
                              the MM token account or lower CLEAVE_MM_DEPOSIT_MICRO"
                         );
                         return false;
@@ -154,7 +154,7 @@ async fn ensure_position(
             return true; // delegated and sufficiently funded
         }
 
-        // One top-up attempt per market per process — undelegating churns
+        // One top-up attempt per market per process - undelegating churns
         // delegation state and drops our quotes, so never loop on it.
         if topped.contains(&m.market) {
             return free > 0;
@@ -173,7 +173,7 @@ async fn ensure_position(
                     tracing::warn!(
                         market = %m.market, free, want = want_collateral_micro, shortfall,
                         "position under-funded for the ladder and CLEAVE_MM_TOKEN can't \
-                         cover the shortfall — quoting thin; mint more collateral to it"
+                         cover the shortfall - quoting thin; mint more collateral to it"
                     );
                     topped.insert(m.market);
                     return free > 0;
@@ -289,7 +289,7 @@ fn side_of(s: u8) -> Side {
 
 /// Cancel all resting orders owned by this signer in the given market's book.
 /// Used on startup (stale orders from previous runs) and on expiry detection.
-/// Sends to `rpc` — pass `er` while book is delegated, `base` after undelegation.
+/// Sends to `rpc` - pass `er` while book is delegated, `base` after undelegation.
 async fn cancel_all_my_orders(rpc: &Rpc, signer: &Keypair, m: &MarketEntry) {
     let owner = signer.pubkey();
     let position = pda::position_pda(&m.market, &owner);
@@ -312,8 +312,8 @@ async fn cancel_all_my_orders(rpc: &Rpc, signer: &Keypair, m: &MarketEntry) {
 
 /// Taker tick (CLEAVE_MM_MODE=taker): sweep the top of the ask side with a
 /// small market BUY. Sells need pre-written short capacity on-chain, so the
-/// flow bot only buys — realistic retail flow for hourly calls, and it loads
-/// the makers with shorts, which is what the delta hedger wants to see.
+/// flow bot only buys - realistic retail flow for hourly calls, and it loads
+/// the makers with shorts, the inventory their quotes are there to warehouse.
 ///
 /// `place_market_order` mutates every consumed maker's Position, so each
 /// unique maker owner's position PDA goes in as a writable remaining account;
@@ -494,7 +494,7 @@ async fn main() -> Result<()> {
             }
 
             // Which of our ids are actually resting, and at what price. A slot
-            // whose tracked id is absent here was filled — we re-post it, so depth
+            // whose tracked id is absent here was filled - we re-post it, so depth
             // self-heals after trades instead of decaying.
             let live: std::collections::HashMap<u64, u64> =
                 decode_account::<OrderBook>(&rpc.er, &m.pdas.book)
@@ -538,7 +538,7 @@ async fn main() -> Result<()> {
 
             let quotes = q.quotes(mark_price, inventory);
             if quotes.is_empty() {
-                continue; // no mark yet — leave resting quotes in place
+                continue; // no mark yet - leave resting quotes in place
             }
 
             // Collateral cost to write one contract: strike × contract_size / SCALE_UNIT.
@@ -591,7 +591,7 @@ async fn main() -> Result<()> {
                 };
                 let slot = (quote.side, level);
                 let cur = ladder.get(&slot).copied();
-                // Already resting at the target price? Leave it — no churn.
+                // Already resting at the target price? Leave it - no churn.
                 if cur.and_then(|id| live.get(&id).copied()) == Some(quote.price_micro) {
                     continue;
                 }

@@ -6,7 +6,7 @@ import { PublicKey } from "@solana/web3.js";
 
 const SIZE_SCALE = 1_000_000_000; // lamports (SOL, 9 decimals)
 
-// USDC-Dev — CLEAVE's own devnet collateral mint (see scripts/dev-usdc).
+// USDC-Dev - CLEAVE's own devnet collateral mint (see scripts/dev-usdc).
 // Overridable via env for other clusters/mints.
 const USDC_MINT =
   process.env.NEXT_PUBLIC_QUOTE_MINT ??

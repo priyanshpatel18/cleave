@@ -1,4 +1,4 @@
-//! Quoting logic — pure, unit-tested. Produces a symmetric ladder of bids and
+//! Quoting logic - pure, unit-tested. Produces a symmetric ladder of bids and
 //! asks around a mark price, with a clamped linear inventory skew that leans the
 //! mid toward unwinding the book's net position. All prices are micro-USDC.
 

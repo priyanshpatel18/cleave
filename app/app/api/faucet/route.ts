@@ -22,7 +22,7 @@ import { Pool } from "pg";
 const AMOUNT_UI = 5_000; // USDC-Dev per claim
 const DECIMALS = 6n;
 
-// One claim per wallet, ever — persisted in the backend's Postgres so it
+// One claim per wallet, ever - persisted in the backend's Postgres so it
 // survives restarts. The PRIMARY KEY makes double-claims impossible even
 // under concurrent requests.
 let pool: Pool | null = null;
@@ -71,7 +71,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "faucet not configured" }, { status: 500 });
   }
 
-  // Claim the slot BEFORE minting — the primary key wins any race; if the
+  // Claim the slot BEFORE minting - the primary key wins any race; if the
   // mint then fails we release the slot so the user can retry.
   let db: Pool;
   try {
@@ -93,7 +93,7 @@ export async function POST(req: Request) {
         : String(e);
     console.error("faucet db error:", e);
     return NextResponse.json(
-      { error: `faucet database error — ${detail}` },
+      { error: `faucet database error - ${detail}` },
       { status: 503 }
     );
   }

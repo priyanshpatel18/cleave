@@ -1,4 +1,4 @@
-//! IV surface construction and greeks — pure, unit-tested. All math is in human
+//! IV surface construction and greeks - pure, unit-tested. All math is in human
 //! units (price/strike in float USDC, t in years, vol annualised); callers
 //! convert to/from micro-USDC and bps at the edges via the helpers here.
 

@@ -74,7 +74,7 @@ trap cleanup EXIT
 
 # 3. Drive the load (raise the FD limit for many concurrent sockets).
 ulimit -n 8192 || true
-echo ">> driving load for ${DURATION}s — tail -f backend/$RUN/harness.log to watch"
+echo ">> driving load for ${DURATION}s - tail -f backend/$RUN/harness.log to watch"
 bun run loadtest/harness.ts \
   --gateway "$GATEWAY" --er "$ER" \
   --ws "$WS" --rest "$REST" --erc "$ERC" --duration "$DURATION" \

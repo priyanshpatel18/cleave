@@ -21,7 +21,7 @@ import {
   readHeader,
 } from "../../app/lib/cleave/wire.ts";
 
-// Keep the soak alive through transient socket/RPC errors — a load test must
+// Keep the soak alive through transient socket/RPC errors - a load test must
 // not die on a single failed connection.
 process.on("uncaughtException", (e) => console.error("uncaught:", String(e)));
 process.on("unhandledRejection", (e) => console.error("unhandled:", String(e)));

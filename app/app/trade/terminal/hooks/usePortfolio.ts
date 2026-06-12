@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Live portfolio reads for the connected wallet on the active market —
+ * Live portfolio reads for the connected wallet on the active market -
  * straight off the chain (ER when delegated, base before), no indexer
  * round-trip, so the Positions/Open Orders tabs move within a refetch
  * interval of a fill.

@@ -28,7 +28,7 @@ num-derive = "^0.4"
 num-traits = "^0.2"
 thiserror = "^1.0"
 
-# Modern split-crate Solana toolchain — what Codama's renderer emits.
+# Modern split-crate Solana toolchain - what Codama's renderer emits.
 # `borsh` feature gives us `BorshSerialize`/`BorshDeserialize` for `Address`,
 # which the generated account/instruction structs require.
 solana-address = { version = "~2.2", features = ["borsh"] }

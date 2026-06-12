@@ -70,7 +70,7 @@ export default function OrderForm() {
 
   const wallet = useWallet();
   const { connected } = wallet;
-  // The live on-chain market the book panel streams — orders target this.
+  // The live on-chain market the book panel streams - orders target this.
   const liveMarketAddress = useActiveBookMarket()?.address ?? null;
   const instrument = useActiveInstrument();
   const ob = useOrderbook();
@@ -146,7 +146,7 @@ export default function OrderForm() {
     }
 
     if (!liveMarketAddress) {
-      toast.error("No live market yet — wait for the gateway to connect");
+      toast.error("No live market yet - wait for the gateway to connect");
       return;
     }
     setLoading(true);
@@ -180,7 +180,7 @@ export default function OrderForm() {
         <InitTraderBanner />
       </div>
 
-      {/* 1 · Side — the trade's first decision, segmented at the top. */}
+      {/* 1 · Side - the trade's first decision, segmented at the top. */}
       <div className="p-3 pb-0">
         <div
           role="tablist"
@@ -394,7 +394,7 @@ export default function OrderForm() {
           </div>
         )}
 
-        {/* 6 · Order summary — premium-denominated, options-aware. */}
+        {/* 6 · Order summary - premium-denominated, options-aware. */}
         <div className="rounded-md border border-border bg-background/40 px-3 py-2.5 space-y-1.5 text-xs font-mono tabular-nums">
           <Row
             label="Premium"
@@ -469,7 +469,7 @@ export default function OrderForm() {
           </Button>
           {!TRADING_ENABLED ? (
             <p className="text-center text-[11px] text-muted-foreground">
-              Trading is temporarily disabled — market data is live
+              Trading is temporarily disabled - market data is live
             </p>
           ) : (
             !connected && (

@@ -1,8 +1,8 @@
-# CLEAVE Rust backend — service author spec
+# CLEAVE Rust backend - service author spec
 
 Build ONE crate under `backend/crates/<name>` (the crate dir + a stub `Cargo.toml`
-+ `src/main.rs` already exist — replace them). The shared lib `cleave-backend-core`
-is built and green. **Reuse it — do not re-implement wire/bs/decode/pda/rpc/db.**
++ `src/main.rs` already exist - replace them). The shared lib `cleave-backend-core`
+is built and green. **Reuse it - do not re-implement wire/bs/decode/pda/rpc/db.**
 Hard gate: `cargo test -p cleave-<name>` AND `cargo build -p cleave-<name>` both green,
 run from `backend/`. A Postgres is up at `postgres://cleave:cleave@localhost:5433/cleave`.
 
@@ -30,12 +30,12 @@ module with `#[cfg(test)] mod tests`, network/loop behind `#[tokio::main] async 
 
 ## SDK instruction builders (struct of `Address` account fields + `.instruction()` or `.instruction(Args)`)
 Build like keeper: `Liquidate{ keeper, market, mark, position, collateral_mint, insurance, vault, keeper_token, token_program }.instruction()`.
-Account fields (all `Address`; pass `signer.pubkey()` for the signer field — `use solana_signer::Signer`):
+Account fields (all `Address`; pass `signer.pubkey()` for the signer field - `use solana_signer::Signer`):
 - `UndelegateBook{ payer, order_book, magic_program, magic_context }.instruction()`
 - `SettleExpiry{ caller, market, settlement, order_book, observations }.instruction()`
 - `Liquidate{ keeper, market, mark, position, collateral_mint, insurance, vault, keeper_token, token_program }.instruction()`
 - `PlaceOrder{ trader, order_book, position }.instruction(PlaceOrderInstructionArgs{ side, order_type, amount:u64, price:u64, client_order_id:u64 })`
-- `PlaceMarketOrder{ trader, order_book, position }.instruction(PlaceMarketOrderInstructionArgs{ side, amount, worst_price })`  (optional market/mark fields default via builder; the plain struct has only trader/order_book/position — read the file)
+- `PlaceMarketOrder{ trader, order_book, position }.instruction(PlaceMarketOrderInstructionArgs{ side, amount, worst_price })`  (optional market/mark fields default via builder; the plain struct has only trader/order_book/position - read the file)
 - `CancelOrder{ trader, order_book, position }.instruction(CancelOrderInstructionArgs{ client_order_id })`
 - `UpdateGreeks{ cranker, market, mark }.instruction(UpdateGreeksInstructionArgs{ spot:u64, iv_bps:u32 })`
 - `CommitMark{ payer, mark, magic_program, magic_context }.instruction()`

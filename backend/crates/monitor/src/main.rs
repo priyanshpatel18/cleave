@@ -1,4 +1,4 @@
-//! CLEAVE monitor — the admin's eyes. On a fixed cadence it reads every
+//! CLEAVE monitor - the admin's eyes. On a fixed cadence it reads every
 //! market's chain state from both layers (delegation status, commit lag,
 //! oracle sample freshness, mark/greeks, OI, settlement, cranker balance) and
 //! appends one `venue_health` row per market to Postgres. The gateway serves
@@ -150,7 +150,7 @@ async fn main() -> Result<()> {
     db::migrate(&pool).await?;
 
     let rpc = dual();
-    // Read-only service — it must never hold key material. To watch the cranker
+    // Read-only service - it must never hold key material. To watch the cranker
     // wallet's SOL balance, set CLEAVE_CRANKER_PUBKEY (an address, not a key).
     let cranker: Option<Address> = std::env::var("CLEAVE_CRANKER_PUBKEY")
         .ok()
@@ -168,7 +168,7 @@ async fn main() -> Result<()> {
     let mut entries = markets::discover(&rpc.base).await?;
     let mut last_discover = Instant::now();
     // Settled series stop changing; one final row an hour past expiry is
-    // enough — without this the sample set grows by every series ever listed.
+    // enough - without this the sample set grows by every series ever listed.
     let mut retired: HashSet<Address> = HashSet::new();
     tracing::info!(markets = entries.len(), "monitor started");
 
@@ -228,7 +228,7 @@ async fn main() -> Result<()> {
     }
 }
 
-/// Service liveness derived from what each crank OBSERVABLY produces — no
+/// Service liveness derived from what each crank OBSERVABLY produces - no
 /// heartbeat plumbing in the cranks themselves.
 #[derive(Default)]
 struct ServiceAgg {

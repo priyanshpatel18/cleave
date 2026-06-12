@@ -296,7 +296,7 @@ export default function TerminalView() {
           </div>
         </div>
 
-        {/* Account panel (mobile/tablet only) — desktop has its own below */}
+        {/* Account panel (mobile/tablet only) - desktop has its own below */}
         <div
           className={cn(
             "flex-1 min-h-0 bg-card lg:hidden",

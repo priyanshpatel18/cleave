@@ -42,7 +42,7 @@ type OptionType = "call" | "put";
 type OrderType = "limit" | "market";
 
 /**
- * Order ticket — buy / sell · call / put · strike · limit / market ·
+ * Order ticket - buy / sell · call / put · strike · limit / market ·
  * size · price · valid_until_slot.
  *
  * Submit semantics:
@@ -51,7 +51,7 @@ type OrderType = "limit" | "market";
  *      the active market, the submit button initializes one (real
  *      `init_trader_account` instruction → BASE layer).
  *   2. Otherwise, we attempt `submitPlaceOrder`, which currently throws
- *      a "not in IDL yet" error — wired so the failure surfaces in dev.
+ *      a "not in IDL yet" error - wired so the failure surfaces in dev.
  */
 export function OrderTicket() {
   const wallet = useWallet();
@@ -342,7 +342,7 @@ export function OrderTicket() {
               </Button>
               {!TRADING_ENABLED && (
                 <p className="text-center text-[0.6875rem] text-muted-foreground">
-                  Trading is temporarily disabled — market data is live
+                  Trading is temporarily disabled - market data is live
                 </p>
               )}
             </form>

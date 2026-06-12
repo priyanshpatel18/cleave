@@ -1,4 +1,4 @@
-//! CLEAVE settlement — at/after expiry, ensures the order book is undelegated
+//! CLEAVE settlement - at/after expiry, ensures the order book is undelegated
 //! off the ER, then runs `settle_expiry` on the base layer. Both instructions
 //! are permissionless; the on-chain program is authoritative.
 
@@ -60,7 +60,7 @@ async fn auto_close(
 
 /// Per-market (attempts, next_try_ts). A market that can never settle (e.g. a
 /// legacy series with no oracle samples) would otherwise be retried every loop
-/// with a 30s confirm timeout each — exponential backoff caps that at one
+/// with a 30s confirm timeout each - exponential backoff caps that at one
 /// attempt per 15 minutes.
 type Backoff = HashMap<Address, (u32, i64)>;
 
@@ -125,7 +125,7 @@ async fn tick(
         }
         Action::Settle => {
             // The program needs >= MIN_TWAP_SAMPLES inside the TWAP window and
-            // no sample can be recorded after expiry — when the window is
+            // no sample can be recorded after expiry - when the window is
             // short, that's a permanent condition. Check it on-chain BEFORE
             // burning a transaction, and park unsettleable series forever.
             const MIN_TWAP_SAMPLES: usize = 3;
@@ -159,7 +159,7 @@ async fn tick(
                 } else {
                     tracing::warn!(
                         market = %m.market,
-                        "CLEAVE_KEEPER_TOKEN not set — cannot auto-close; \
+                        "CLEAVE_KEEPER_TOKEN not set - cannot auto-close; \
                          set it to the admin USDC token account or run cleave-close-market manually"
                     );
                 }
@@ -226,7 +226,7 @@ async fn main() -> Result<()> {
         });
     if admin_token.is_none() {
         tracing::warn!(
-            "neither CLEAVE_KEEPER_TOKEN nor CLEAVE_MM_TOKEN set — \
+            "neither CLEAVE_KEEPER_TOKEN nor CLEAVE_MM_TOKEN set - \
              unsettleable markets will not be auto-closed"
         );
     }

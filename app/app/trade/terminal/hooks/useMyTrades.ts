@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useActiveMarket } from "@/lib/cleave/markets";
 
 // The connected wallet's own fills on the cleave protocol for the active
-// market. This is intentionally NOT the public market tape — a perp/options
+// market. This is intentionally NOT the public market tape - a perp/options
 // trade-history view must be per-user, never all participants' trades.
 export interface MyTrade {
   id: string;
@@ -35,7 +35,7 @@ export function useMyTrades(): MyTradesState {
       // the protocol exposes a fills / trade-history account. That lands
       // with `place_order` + the matching engine (weeks 3-4, see
       // lib/cleave/order.ts). Until then there is no per-user history to
-      // show — return empty rather than surfacing market-wide prints.
+      // show - return empty rather than surfacing market-wide prints.
       return [];
     },
   });
