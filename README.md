@@ -1,112 +1,82 @@
 # CLEAVE
 
-CLEAVE is the first on-chain options venue on Solana, built on MagicBlock ephemeral rollups so market makers can quote at Binance speed. Cash-settled European options, weekly expiries, CLOB matching per strike, sub-50ms cancel-replace.
+CLEAVE is an on-chain options venue on Solana, built on [MagicBlock](https://www.magicblock.xyz/) ephemeral rollups so market makers can quote at centralized-exchange speed. Cash-settled European options, configurable expiries, CLOB matching per strike, sub-50ms cancel-replace.
 
-Three serious Solana options venues died because L1's 400ms blocks let pros pick MMs off 4× faster than MMs could refresh. CLEAVE runs on 1ms ER blocks. See [`../concept.md`](../concept.md) for the full pitch and [`../COMPONENTS.md`](../COMPONENTS.md) for the component list.
+L1's ~400ms blocks let takers pick market makers off faster than MMs can refresh quotes. CLEAVE runs the hot path (order book + marks) inside a MagicBlock ephemeral rollup with ~1ms blocks, while custody and settlement stay on the Solana base layer.
 
-## Workspace Structure
+## Workspace structure
 
-| Directory | What it contains | Start here |
-| --- | --- | --- |
-| [`programs/`](./programs) | Anchor smart contracts. The on-chain protocol — Market, Strike (CLOB), TraderAccount, MMRegistry. | [`programs/cleave/`](./programs/cleave) |
-| [`app/`](./app) | Next.js trader UI and MM dashboard. Option chain grid, IV smile chart, position panel, MM quote heatmap. | [`app/README.md`](./app/README.md) |
-| [`sdk/`](./sdk) | Generated TS + Rust client SDKs (Codama-based). One IDL, two clients, one regenerate command. | [`sdk/README.md`](./sdk/README.md) |
-| [`tests/`](./tests) | Anchor integration tests (mocha + chai). 29 specs across all init handlers. | [`docs/testing/README.md`](./docs/testing/README.md) |
-| [`migrations/`](./migrations) | Anchor deploy migration scripts. | [`migrations/`](./migrations) |
-| [`docs/`](./docs) | Internal engineering and operations documentation. | [`docs/README.md`](./docs/README.md) |
+| Directory | What it contains |
+| --- | --- |
+| [`programs/cleave`](./programs/cleave) | Anchor program — the on-chain protocol: Market, per-strike order book (CLOB), Position/Portfolio, marks, oracle observations, settlement. |
+| [`app`](./app) | Next.js trader UI and MM dashboard — option chain grid, IV smile chart, position panel, MM quote heatmap. See [`app/README.md`](./app/README.md). |
+| [`backend`](./backend) | Off-chain Rust services (indexer, gateway, keeper, liquidator, settlement, pricing, MM, lister, monitor, hedger). See [`backend/README.md`](./backend/README.md). |
+| [`sdk`](./sdk) | Generated TypeScript + Rust client SDKs (Codama, one IDL → two clients). See [`sdk/README.md`](./sdk/README.md). |
+| [`tests`](./tests) | Anchor integration tests (mocha + chai). |
+| [`scripts`](./scripts) | Developer utilities (e.g. creating a dev USDC mint). |
 
-## Component Map
+## How it fits together
 
-Every component in [`../COMPONENTS.md`](../COMPONENTS.md) has a corresponding domain doc under [`docs/`](./docs). Discovery layer for new contributors.
+- **Base layer** owns custody and settlement; accounts on the hot path are delegated to the **MagicBlock ER**, which owns order matching and mark updates.
+- The **program** ([`programs/cleave`](./programs/cleave)) is the single source of truth — one IDL drives both the TypeScript and Rust SDKs.
+- The **backend** services crank the venue (oracle samples, greeks, settlement) and stream live market data to the **app** over a compact binary protocol.
 
-| § | Component | Doc |
-| --- | --- | --- |
-| 1.1 | Anchor program with `#[ephemeral]` | [`docs/solana/README.md`](./docs/solana/README.md) + [`docs/program/README.md`](./docs/program/README.md) |
-| 1.2 | CLOB matching engine | [`docs/clob/README.md`](./docs/clob/README.md) |
-| 1.3 | IV surface module | [`docs/iv-surface/README.md`](./docs/iv-surface/README.md) |
-| 1.4 | Risk engine | [`docs/risk/README.md`](./docs/risk/README.md) |
-| 1.5 | Settlement crank | [`docs/settlement/README.md`](./docs/settlement/README.md) |
-| 2.1 | Pyth Lazer integration | [`docs/oracles/README.md`](./docs/oracles/README.md) |
-| 3.1 | MM-side keeper (reference impl) | [`docs/keepers/README.md`](./docs/keepers/README.md) |
-| 3.2 | Liquidator bot (reference impl) | [`docs/keepers/README.md`](./docs/keepers/README.md) |
-| 3.3 | Settlement scheduler | [`docs/keepers/README.md`](./docs/keepers/README.md) |
-| 4.1 | Trader UI | [`docs/app/README.md`](./docs/app/README.md) (architecture) + [`app/README.md`](./app/README.md) (quick-start) |
-| 4.2 | MM dashboard | [`docs/app/README.md`](./docs/app/README.md) |
-| 5.1 | Delegation flow | [`docs/delegation/README.md`](./docs/delegation/README.md) |
-| 5.2 | Indexer | [`docs/indexer/README.md`](./docs/indexer/README.md) |
-| — | SDK — generated client SDKs from Codama IDL pipeline | [`docs/sdk/README.md`](./docs/sdk/README.md) |
+## Prerequisites
 
-## Quick Start (Contributors)
+- [Rust](https://rustup.rs/) + [Anchor](https://www.anchor-lang.com/docs/installation) for the program and backend.
+- [Bun](https://bun.sh/) for the app, SDK tooling, and workspace scripts.
 
-1. Install JS dependencies:
-   ```bash
-   yarn install
-   ```
-2. Build the Anchor program:
-   ```bash
-   anchor build
-   ```
-3. Run the local trader UI:
-   ```bash
-   cd app
-   bun dev
-   ```
-4. For end-to-end localnet (Solana validator + MagicBlock ephemeral validator + deployed programs), see [`docs/solana/localnet-testing.md`](./docs/solana/localnet-testing.md) *(to be written).*
+## Quick start
 
-## Common Commands
+```bash
+# 1. Install JS dependencies
+bun install
 
-### Root
+# 2. Build the Anchor program
+anchor build
+
+# 3. Run the trader UI
+cd app && bun dev        # http://localhost:3000
+```
+
+For the off-chain services, see [`backend/README.md`](./backend/README.md).
+
+## Common commands
+
+### Program
 
 ```bash
 anchor build
-anchor test
-anchor deploy
-```
-
-### Anchor program (`/programs/cleave`)
-
-```bash
-cargo check -p cleave
+anchor test                                  # mocha + chai against a local validator
 cargo clippy -p cleave -- -D warnings
-cargo test -p cleave
 ```
 
-### Trader UI (`/app`)
+### App (`app/`)
 
 ```bash
 cd app
-bun dev
-bun run build
+bun dev          # dev server with hot reload
+bun run build    # production build
 bun lint
 ```
 
-### SDK (`/sdk`)
+### Backend (`backend/`)
 
 ```bash
-bun run sdk:idl           # refresh target/idl/cleave.json from the program
-bun run sdk:gen           # regenerate TS + Rust SDKs from the IDL
-cd sdk/ts && bun run build
+bun run backend:up       # Postgres (Docker)
+bun run backend:build    # cargo build (whole backend workspace)
+bun run backend:all      # Postgres + build + every service, prefixed logs
 ```
 
-See [`docs/sdk/README.md`](./docs/sdk/README.md) for pipeline details and the `anchor idl build` workaround.
-
-### Tests
+### SDK (`sdk/`)
 
 ```bash
-anchor test               # mocha + chai, runs tests/cleave.ts on a local validator
+bun run sdk:idl          # refresh target/idl/cleave.json from the program
+bun run sdk:gen          # regenerate TS + Rust SDKs from the IDL
 ```
 
-See [`docs/testing/README.md`](./docs/testing/README.md) for coverage breakdown.
+See [`sdk/README.md`](./sdk/README.md) for pipeline details.
 
-## Documentation Pattern
+## License
 
-Root `README.md` per surface, a `docs/` directory organised by domain folder, each with its own `README.md` index. Rules live in [`../skills/context/code-standards.md`](../skills/context/code-standards.md) under **Documentation**.
-
-## Sources of Truth
-
-- **Product narrative:** [`../concept.md`](../concept.md)
-- **Component list / build order:** [`../COMPONENTS.md`](../COMPONENTS.md)
-- **Agent entry point:** [`../AGENTS.md`](../AGENTS.md)
-- **Internal docs:** [`./docs/README.md`](./docs/README.md)
-
-For workspace-level rules (code-review-graph MCP, sibling repos), see the parent [`../../../CLAUDE.md`](../../../CLAUDE.md).
+MIT — see [`LICENSE`](./LICENSE).

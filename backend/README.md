@@ -29,7 +29,7 @@ backend/
 
 ## Architecture
 
-Two chains, one program (`PROGRAM.md`). The **base layer** owns custody and
+Two chains, one program ([`../programs/cleave`](../programs/cleave)). The **base layer** owns custody and
 settlement; the **MagicBlock ER** owns the hot path. Accounts delegated to the ER
 are owned by the delegation program — `rpc::is_delegated` decides which side to use.
 

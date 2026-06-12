@@ -116,10 +116,9 @@ dependency tree.
 - [`../tests`](../tests) — the Anchor integration suite currently loads the
   IDL directly via `loadCleaveProgram` (loose typing) while
   `anchor idl build` is broken upstream; it will switch to the generated
-  TS SDK once the IDL toolchain is repaired. See
-  [`../docs/testing/README.md`](../docs/testing/README.md).
+  TS SDK once the IDL toolchain is repaired.
 
 ## See also
 
-- [`../docs/sdk/README.md`](../docs/sdk/README.md) — design-doc-style pipeline notes (versions, renderer rationale, roadmap).
-- [`../docs/program/README.md`](../docs/program/README.md) — the program the IDL is generated from.
+- [`../programs/cleave`](../programs/cleave) — the program the IDL is generated from.
+- [`../app`](../app) — primary consumer of `@cleave/sdk-ts`.
