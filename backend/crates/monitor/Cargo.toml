@@ -1,0 +1,20 @@
+[package]
+name = "cleave-monitor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CLEAVE monitor: samples venue health (commit lag, oracle staleness, OI, settlement) into Postgres for the admin dashboard."
+
+[[bin]]
+name = "cleave-monitor"
+path = "src/main.rs"
+
+[dependencies]
+cleave-backend-core.workspace = true
+cleave-sdk.workspace = true
+solana-address.workspace = true
+borsh.workspace = true
+tokio.workspace = true
+sqlx.workspace = true
+anyhow.workspace = true
+tracing.workspace = true

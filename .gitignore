@@ -1,0 +1,13 @@
+node_modules/
+target/
+.next/
+dist/
+.anchor/
+test-ledger/
+.env
+.env.local
+*.log
+.DS_Store
+backend/target/
+.docker-bin/
+loadtest/runs/

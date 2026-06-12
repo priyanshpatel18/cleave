@@ -1,0 +1,23 @@
+[toolchain]
+anchor_version = "0.32.1"
+package_manager = "yarn"
+
+[features]
+resolution = true
+skip-lint = false
+
+[programs.localnet]
+cleave = "CLVESRs3BJ2eefB5fwgPQFog7KCxmPYMPZ5TSQNjuBXy"
+
+[programs.devnet]
+cleave = "CLVESRs3BJ2eefB5fwgPQFog7KCxmPYMPZ5TSQNjuBXy"
+
+[registry]
+url = "https://api.apr.dev"
+
+[provider]
+cluster = "localnet"
+wallet = "~/.config/solana/id.json"
+
+[scripts]
+test = "yarn run mocha"

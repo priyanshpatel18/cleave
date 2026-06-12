@@ -1,0 +1,22 @@
+[package]
+name = "cleave-liquidator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CLEAVE liquidator: watches Position margin on the ER, fires liquidate when a margin short is underwater."
+
+[[bin]]
+name = "cleave-liquidator"
+path = "src/main.rs"
+
+[dependencies]
+cleave-backend-core.workspace = true
+cleave-sdk.workspace = true
+solana-address.workspace = true
+solana-instruction.workspace = true
+solana-keypair.workspace = true
+solana-signer.workspace = true
+borsh.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+tracing.workspace = true

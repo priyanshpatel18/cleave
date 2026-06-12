@@ -1,0 +1,6 @@
+target/
+crates/
+*.md
+docker-compose*.yml
+Cargo.*
+.env*

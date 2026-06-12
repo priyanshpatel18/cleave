@@ -1,0 +1,27 @@
+[package]
+name = "cleave-indexer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CLEAVE indexer: polls market accounts, derives fills, persists to Postgres."
+
+[[bin]]
+name = "cleave-indexer"
+path = "src/main.rs"
+
+[dependencies]
+cleave-backend-core.workspace = true
+cleave-sdk.workspace = true
+solana-address.workspace = true
+solana-instruction.workspace = true
+solana-keypair.workspace = true
+solana-signer.workspace = true
+borsh.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+sqlx.workspace = true
+bs58.workspace = true
+futures-util.workspace = true
+yellowstone-grpc-client.workspace = true
+yellowstone-grpc-proto.workspace = true

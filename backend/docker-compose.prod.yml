@@ -1,0 +1,218 @@
+# Production-like stack: Postgres + the full daily-market service set.
+# Build the runtime image first (host binaries):
+#   cargo build --release && mkdir -p .docker-bin && cp target/release/cleave-* .docker-bin/
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Signing services (keeper/settlement/pricing/liquidator/lister/mm) mount the
+# keypair at CLEAVE_KEYPAIR_HOST (default ./keypair.json). The lister key must
+# be the market ADMIN (initialize_market is admin-gated); every other service
+# works with any funded low-privilege key.
+#
+# Profiles: `--profile lister` runs daily market creation (admin key required);
+# `--profile mm` runs the reference market maker.
+#
+# Load test: set CLEAVE_GATEWAY_SYNTH (number of synthetic churning markets).
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cleave-pg-prod
+    environment:
+      POSTGRES_USER: cleave
+      POSTGRES_PASSWORD: cleave
+      POSTGRES_DB: cleave
+    ports: ["5434:5432"]
+    volumes: ["cleave_pg_prod:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cleave -d cleave"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+
+  gateway:
+    image: cleave-backend:runtime
+    pull_policy: never
+    container_name: cleave-gateway-prod
+    command: ["cleave-gateway"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      CLEAVE_DATABASE_URL: postgres://cleave:cleave@postgres:5432/cleave
+      CLEAVE_BASE_RPC: ${CLEAVE_BASE_RPC:-https://api.devnet.solana.com}
+      CLEAVE_ER_RPC: ${CLEAVE_ER_RPC:-https://devnet.magicblock.app}
+      CLEAVE_GATEWAY_HOST: 0.0.0.0
+      CLEAVE_GATEWAY_PORT: "8787"
+      CLEAVE_GATEWAY_SYNTH: ${CLEAVE_GATEWAY_SYNTH:-0}
+      CLEAVE_GATEWAY_SYNTH_MS: ${CLEAVE_GATEWAY_SYNTH_MS:-50}
+      CLEAVE_MARKETS: ${CLEAVE_MARKETS:-}
+      CLEAVE_LOG: ${CLEAVE_LOG:-info}
+    ports: ["8787:8787"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8787/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: "2.0", memory: 512M }
+
+  indexer:
+    image: cleave-backend:runtime
+    pull_policy: never
+    container_name: cleave-indexer-prod
+    command: ["cleave-indexer"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      CLEAVE_DATABASE_URL: postgres://cleave:cleave@postgres:5432/cleave
+      CLEAVE_BASE_RPC: ${CLEAVE_BASE_RPC:-https://api.devnet.solana.com}
+      CLEAVE_ER_RPC: ${CLEAVE_ER_RPC:-https://devnet.magicblock.app}
+      CLEAVE_MARKETS: ${CLEAVE_MARKETS:-}
+      CLEAVE_LOG: ${CLEAVE_LOG:-info}
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 256M }
+
+  keeper:
+    image: cleave-backend:runtime
+    pull_policy: never
+    container_name: cleave-keeper-prod
+    command: ["cleave-keeper"]
+    environment:
+      CLEAVE_BASE_RPC: ${CLEAVE_BASE_RPC:-https://api.devnet.solana.com}
+      CLEAVE_ER_RPC: ${CLEAVE_ER_RPC:-https://devnet.magicblock.app}
+      CLEAVE_KEYPAIR: /keys/cleave.json
+      CLEAVE_MARKETS: ${CLEAVE_MARKETS:-}
+      CLEAVE_LOG: ${CLEAVE_LOG:-info}
+    volumes:
+      - ${CLEAVE_KEYPAIR_HOST:-./keypair.json}:/keys/cleave.json:ro
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 128M }
+
+  settlement:
+    image: cleave-backend:runtime
+    pull_policy: never
+    container_name: cleave-settlement-prod
+    command: ["cleave-settlement"]
+    environment:
+      CLEAVE_BASE_RPC: ${CLEAVE_BASE_RPC:-https://api.devnet.solana.com}
+      CLEAVE_ER_RPC: ${CLEAVE_ER_RPC:-https://devnet.magicblock.app}
+      CLEAVE_KEYPAIR: /keys/cleave.json
+      CLEAVE_MARKETS: ${CLEAVE_MARKETS:-}
+      CLEAVE_LOG: ${CLEAVE_LOG:-info}
+    volumes:
+      - ${CLEAVE_KEYPAIR_HOST:-./keypair.json}:/keys/cleave.json:ro
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 128M }
+
+  pricing:
+    image: cleave-backend:runtime
+    pull_policy: never
+    container_name: cleave-pricing-prod
+    command: ["cleave-pricing"]
+    environment:
+      CLEAVE_BASE_RPC: ${CLEAVE_BASE_RPC:-https://api.devnet.solana.com}
+      CLEAVE_ER_RPC: ${CLEAVE_ER_RPC:-https://devnet.magicblock.app}
+      CLEAVE_KEYPAIR: /keys/cleave.json
+      CLEAVE_SPOT_USD: ${CLEAVE_SPOT_USD:-0}
+      CLEAVE_MARKETS: ${CLEAVE_MARKETS:-}
+      CLEAVE_LOG: ${CLEAVE_LOG:-info}
+    volumes:
+      - ${CLEAVE_KEYPAIR_HOST:-./keypair.json}:/keys/cleave.json:ro
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 128M }
+
+  liquidator:
+    image: cleave-backend:runtime
+    pull_policy: never
+    container_name: cleave-liquidator-prod
+    command: ["cleave-liquidator"]
+    environment:
+      CLEAVE_BASE_RPC: ${CLEAVE_BASE_RPC:-https://api.devnet.solana.com}
+      CLEAVE_ER_RPC: ${CLEAVE_ER_RPC:-https://devnet.magicblock.app}
+      CLEAVE_KEYPAIR: /keys/cleave.json
+      CLEAVE_KEEPER_TOKEN: ${CLEAVE_KEEPER_TOKEN:-}
+      CLEAVE_MARKETS: ${CLEAVE_MARKETS:-}
+      CLEAVE_LOG: ${CLEAVE_LOG:-info}
+    volumes:
+      - ${CLEAVE_KEYPAIR_HOST:-./keypair.json}:/keys/cleave.json:ro
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 128M }
+
+  monitor:
+    image: cleave-backend:runtime
+    pull_policy: never
+    container_name: cleave-monitor-prod
+    command: ["cleave-monitor"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      CLEAVE_DATABASE_URL: postgres://cleave:cleave@postgres:5432/cleave
+      CLEAVE_BASE_RPC: ${CLEAVE_BASE_RPC:-https://api.devnet.solana.com}
+      CLEAVE_ER_RPC: ${CLEAVE_ER_RPC:-https://devnet.magicblock.app}
+      # Read-only service: a pubkey to WATCH, never a keypair.
+      CLEAVE_CRANKER_PUBKEY: ${CLEAVE_CRANKER_PUBKEY:-}
+      CLEAVE_MARKETS: ${CLEAVE_MARKETS:-}
+      CLEAVE_LOG: ${CLEAVE_LOG:-info}
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 128M }
+
+  lister:
+    image: cleave-backend:runtime
+    pull_policy: never
+    container_name: cleave-lister-prod
+    command: ["cleave-lister"]
+    profiles: ["lister"]
+    environment:
+      CLEAVE_BASE_RPC: ${CLEAVE_BASE_RPC:-https://api.devnet.solana.com}
+      CLEAVE_ER_RPC: ${CLEAVE_ER_RPC:-https://devnet.magicblock.app}
+      CLEAVE_KEYPAIR: /keys/cleave.json
+      CLEAVE_LISTER_CADENCE: ${CLEAVE_LISTER_CADENCE:-hourly}
+      CLEAVE_LISTER_EXPIRY_HOUR_UTC: ${CLEAVE_LISTER_EXPIRY_HOUR_UTC:-8}
+      CLEAVE_LISTER_EXPIRY_WEEKDAY: ${CLEAVE_LISTER_EXPIRY_WEEKDAY:-fri}
+      CLEAVE_LISTER_AHEAD: ${CLEAVE_LISTER_AHEAD:-2}
+      CLEAVE_LISTER_STRIKES: ${CLEAVE_LISTER_STRIKES:-5}
+      CLEAVE_LISTER_STEP_USD: ${CLEAVE_LISTER_STEP_USD:-5}
+      CLEAVE_LOG: ${CLEAVE_LOG:-info}
+    volumes:
+      - ${CLEAVE_KEYPAIR_HOST:-./keypair.json}:/keys/cleave.json:ro
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 128M }
+
+  mm:
+    image: cleave-backend:runtime
+    pull_policy: never
+    container_name: cleave-mm-prod
+    command: ["cleave-mm"]
+    profiles: ["mm"]
+    environment:
+      CLEAVE_BASE_RPC: ${CLEAVE_BASE_RPC:-https://api.devnet.solana.com}
+      CLEAVE_ER_RPC: ${CLEAVE_ER_RPC:-https://devnet.magicblock.app}
+      CLEAVE_KEYPAIR: /keys/cleave.json
+      CLEAVE_MARKETS: ${CLEAVE_MARKETS:-}
+      CLEAVE_LOG: ${CLEAVE_LOG:-info}
+    volumes:
+      - ${CLEAVE_KEYPAIR_HOST:-./keypair.json}:/keys/cleave.json:ro
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 128M }
+
+volumes:
+  cleave_pg_prod:

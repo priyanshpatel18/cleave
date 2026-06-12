@@ -1,0 +1,22 @@
+[package]
+name = "cleave-settlement"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CLEAVE settlement: at/after expiry, undelegate the book then settle on the base layer."
+
+[[bin]]
+name = "cleave-settlement"
+path = "src/main.rs"
+
+[dependencies]
+cleave-backend-core.workspace = true
+cleave-sdk.workspace = true
+solana-address.workspace = true
+solana-instruction.workspace = true
+solana-keypair.workspace = true
+solana-signer.workspace = true
+borsh.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+tracing.workspace = true

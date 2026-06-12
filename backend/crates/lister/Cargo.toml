@@ -1,0 +1,22 @@
+[package]
+name = "cleave-lister"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CLEAVE lister: daily market-creation crank — strike ladder, init, schedule, delegate."
+
+[[bin]]
+name = "cleave-lister"
+path = "src/main.rs"
+
+[dependencies]
+cleave-backend-core.workspace = true
+cleave-sdk.workspace = true
+solana-address.workspace = true
+solana-instruction.workspace = true
+solana-keypair.workspace = true
+solana-signer.workspace = true
+borsh.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
