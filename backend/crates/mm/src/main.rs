@@ -644,13 +644,17 @@ async fn main() -> Result<()> {
                     })
                     .unwrap_or_default();
 
-            // Mark price drives the ladder. Inventory = net long - short.
+            // Mark price drives the ladder. Inventory = net MATCHED position =
+            // long_size - committed_short. NOT short_size: that's written short
+            // CAPACITY (collateral set aside to sell), most of which is unmatched
+            // and isn't a position - using it makes a flat maker look ~fully short
+            // and skews the whole ladder bid-heavy.
             let mark_state = decode_account::<MarkState>(&rpc.er, &m.pdas.mark).await;
             let mark_price = mark_state.as_ref().map(|x| x.mark_price).unwrap_or(0);
             let pos_state = decode_account::<Position>(&rpc.er, &position).await;
 
             let inventory: i128 = pos_state.as_ref()
-                .map(|p| p.long_size as i128 - p.short_size as i128)
+                .map(|p| p.long_size as i128 - p.committed_short as i128)
                 .unwrap_or(0);
             // Free collateral = collateral − locked − premium_reserved
             let free_collateral: u64 = pos_state.as_ref()
