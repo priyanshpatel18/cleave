@@ -40,7 +40,7 @@ const TIMEFRAMES: { label: string; value: string }[] = [
 const TIMEFRAME_KEY = "cleave.chart-timeframe";
 
 export default function TerminalView() {
-  const [activeTab, setActiveTab] = useState<BottomTab>("Balances");
+  const [activeTab, setActiveTab] = useState<BottomTab>("Positions");
   const [chartView, setChartView] = useState<"chart" | "depth">("chart");
   const [mobileView, setMobileView] = useState<"order" | "charts" | "account">(
     "order"
