@@ -24,6 +24,7 @@
     "program:deploy": "solana program deploy target/deploy/cleave.so --program-id target/deploy/cleave-keypair.json --url ${CLEAVE_BASE_RPC:-https://api.devnet.solana.com}",
     "backend:all": "bash backend/run-all.sh",
     "mm:all": "bash backend/run-mm.sh",
+    "mm:fund-watch": "bash backend/mm-funding-watch.sh",
     "backend:up": "docker compose -f backend/docker-compose.yml up -d",
     "backend:down": "docker compose -f backend/docker-compose.yml down",
     "backend:build": "cargo build --manifest-path backend/Cargo.toml",

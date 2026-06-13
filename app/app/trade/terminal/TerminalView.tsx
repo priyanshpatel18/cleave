@@ -7,7 +7,6 @@ import { usePythPrice } from "@/components/providers/pyth-price-provider";
 import OrderBook from "./OrderBook";
 import OrderForm from "./OrderForm";
 import BottomPanel, { type BottomTab } from "./BottomPanel";
-import OptionChain from "@/app/trade/components/option-chain";
 import { useTicker } from "./hooks/useTicker";
 import { useLayout } from "./useLayout";
 import { PairIcon } from "./TokenIcon";
@@ -42,9 +41,7 @@ const TIMEFRAME_KEY = "cleave.chart-timeframe";
 
 export default function TerminalView() {
   const [activeTab, setActiveTab] = useState<BottomTab>("Balances");
-  const [chartView, setChartView] = useState<"chain" | "chart" | "depth">(
-    "chart"
-  );
+  const [chartView, setChartView] = useState<"chart" | "depth">("chart");
   const [mobileView, setMobileView] = useState<"order" | "charts" | "account">(
     "order"
   );
@@ -227,7 +224,7 @@ export default function TerminalView() {
           {/* Chart / Depth tabs + timeframe selector */}
           <div className="flex items-stretch justify-between px-4 border-b border-border bg-card shrink-0 h-9">
             <div className="flex items-end">
-              {(["chain", "chart", "depth"] as const).map((v) => (
+              {(["chart", "depth"] as const).map((v) => (
                 <button
                   key={v}
                   onClick={() => setChartView(v)}
@@ -238,7 +235,7 @@ export default function TerminalView() {
                       : "text-muted-foreground hover:text-foreground/70"
                   )}
                 >
-                  {v === "chain" ? "Chain" : v === "chart" ? "Chart" : "Depth"}
+                  {v === "chart" ? "Chart" : "Depth"}
                   {chartView === v && (
                     <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-primary" />
                   )}
@@ -271,11 +268,6 @@ export default function TerminalView() {
             {chartView === "depth" && (
               <div className="absolute inset-0 z-10">
                 <DepthChart />
-              </div>
-            )}
-            {chartView === "chain" && (
-              <div className="absolute inset-0 z-10">
-                <OptionChain />
               </div>
             )}
           </div>

@@ -753,10 +753,8 @@ async fn main() -> Result<()> {
                         continue;
                     }
                 }
-                // Place the replacement FIRST so the level never empties, then
-                // retire the prior order for this slot if it's still resting.
                 let id = client_order_id(quote.side, level, epoch);
-                let ix = PlaceOrder {
+                let place_ix = PlaceOrder {
                     trader: owner,
                     order_book: m.pdas.book,
                     position,
@@ -768,16 +766,51 @@ async fn main() -> Result<()> {
                     price: quote.price_micro,
                     client_order_id: id,
                 });
-                if let Err(e) = rpc.er.send_ixs(&signer, &[ix]).await {
-                    tracing::warn!(market = %m.market, err = %e, "place_order failed");
-                    continue; // keep the old order + ladder entry for next tick
-                }
-                ladder.insert(slot, id);
-                if let Some(old) = cur {
-                    if old != id && live.contains_key(&old) {
-                        let ix = CancelOrder { trader: owner, order_book: m.pdas.book, position }
+
+                // Replacement ordering is side-dependent:
+                //
+                // ASKS consume single-use short capacity (`resting_sell`). Once a
+                // full ask ladder rests, `sellable_short` is 0, so placing the
+                // replacement BEFORE cancelling the old one reverts
+                // InsufficientShortCapacity (0x1785) - and the failed place keeps
+                // the old order, wedging the level into an endless 6021 loop. So
+                // cancel the stale ask FIRST to free the capacity, then place.
+                //
+                // BIDS draw on free collateral (not a single-use reservation), so
+                // keep place-first to avoid momentarily emptying the level.
+                if quote.side != 0 {
+                    if let Some(old) = cur {
+                        if live.contains_key(&old) {
+                            let cancel_ix = CancelOrder {
+                                trader: owner,
+                                order_book: m.pdas.book,
+                                position,
+                            }
                             .instruction(CancelOrderInstructionArgs { client_order_id: old });
-                        let _ = rpc.er.send_ixs(&signer, &[ix]).await;
+                            if let Err(e) = rpc.er.send_ixs(&signer, &[cancel_ix]).await {
+                                tracing::warn!(market = %m.market, err = %e, "cancel (ask reprice) failed");
+                                continue; // couldn't free capacity; leave the old ask resting
+                            }
+                            ladder.remove(&slot);
+                        }
+                    }
+                    if let Err(e) = rpc.er.send_ixs(&signer, &[place_ix]).await {
+                        tracing::warn!(market = %m.market, err = %e, "place_order failed");
+                        continue;
+                    }
+                    ladder.insert(slot, id);
+                } else {
+                    if let Err(e) = rpc.er.send_ixs(&signer, &[place_ix]).await {
+                        tracing::warn!(market = %m.market, err = %e, "place_order failed");
+                        continue; // keep the old order + ladder entry for next tick
+                    }
+                    ladder.insert(slot, id);
+                    if let Some(old) = cur {
+                        if old != id && live.contains_key(&old) {
+                            let cancel_ix = CancelOrder { trader: owner, order_book: m.pdas.book, position }
+                                .instruction(CancelOrderInstructionArgs { client_order_id: old });
+                            let _ = rpc.er.send_ixs(&signer, &[cancel_ix]).await;
+                        }
                     }
                 }
             }
