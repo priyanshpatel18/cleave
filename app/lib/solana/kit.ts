@@ -187,18 +187,40 @@ export async function getRecentBlockhashForEr(rpc: Rpc<SolanaRpcApi>) {
 
 type AnyInstruction = Parameters<typeof appendTransactionMessageInstruction>[0];
 
+/**
+ * `JSON.stringify` that won't throw on BigInt. Kit RPC error `context` and a
+ * transaction's `status.err` carry BigInt fields (slots, codes); the default
+ * serializer throws "Do not know how to serialize a BigInt", which would mask
+ * the real revert reason. Render BigInts as strings instead.
+ */
+function safeJson(value: unknown): string {
+  return JSON.stringify(value, (_k, v) =>
+    typeof v === "bigint" ? v.toString() : v
+  );
+}
+
 /** Compile the message, have the wallet sign it, and send those exact bytes. */
 async function signAndSend(
   rpc: Rpc<SolanaRpcApi>,
   signer: WalletKitSigner,
-  ixs: AnyInstruction[]
+  ixs: AnyInstruction[],
+  // ER sends MUST skip preflight: the MagicBlock ER's preflight simulation
+  // rejects otherwise-valid txs with "signature verification failure" (-32003).
+  // All MagicBlock examples (and our backend) send to the ER with skipPreflight.
+  // Base sends keep preflight on so real program errors surface before send.
+  skipPreflight = false
 ): Promise<string> {
   const { value: blockhash } = await rpc
     .getLatestBlockhash({ commitment: "confirmed" })
     .send();
 
+  // LEGACY, not v0: the MagicBlock ER validator misreads a v0 message's `0x80`
+  // version-prefix byte as a 128-signature count, desyncs sigverify, and rejects
+  // the tx with "Transaction signature verification failure" (-32003). The
+  // backend signs legacy txs to the same ER and they land; match that. No
+  // address-lookup tables are used here, so legacy costs us nothing.
   const message = pipe(
-    createTransactionMessage({ version: 0 }),
+    createTransactionMessage({ version: "legacy" }),
     (m) => setTransactionMessageFeePayerSigner(signer, m),
     (m) => setTransactionMessageLifetimeUsingBlockhash(blockhash, m),
     (m) => appendTransactionMessageInstructions(ixs, m)
@@ -217,22 +239,23 @@ async function signAndSend(
   // "Transaction signature verification failure" without this log, the bundle
   // is stale (hard-refresh / restart the dev server).
   console.debug(
-    "[cleave tx] signAndSend v2 - reqSigs=%d wireBytes=%d",
-    compiled.messageBytes[1],
-    signedBytes.length
+    "[cleave tx] signAndSend v4 (legacy) - reqSigs=%d wireBytes=%d skipPreflight=%s",
+    compiled.messageBytes[0],
+    signedBytes.length,
+    skipPreflight
   );
 
   const signature = await rpc
     .sendTransaction(wireBase64, {
       encoding: "base64",
       preflightCommitment: "confirmed",
-      skipPreflight: false,
+      skipPreflight,
     })
     .send()
     .catch((e: unknown) => {
       // Surface the validator's real reason (program logs / instruction error)
       // instead of the bare top-line message.
-      const detail = JSON.stringify((e as { context?: unknown })?.context ?? {});
+      const detail = safeJson((e as { context?: unknown })?.context ?? {});
       console.error("[cleave tx] sendTransaction failed", e);
       throw new Error(
         `${e instanceof Error ? e.message : String(e)}${
@@ -268,7 +291,18 @@ export function sendIxToEr(
   signer: WalletKitSigner,
   ix: AnyInstruction
 ): Promise<string> {
-  return signAndSend(rpc, signer, [ix]);
+  // ER → skipPreflight: true (see signAndSend). On-chain reverts still surface
+  // via pollSignatureConfirmed's status.err check after the tx lands.
+  return signAndSend(rpc, signer, [ix], true);
+}
+
+/** Several instructions in ONE ER transaction (one wallet signature). */
+export function sendIxsToEr(
+  rpc: Rpc<SolanaRpcApi>,
+  signer: WalletKitSigner,
+  ixs: AnyInstruction[]
+): Promise<string> {
+  return signAndSend(rpc, signer, ixs, true);
 }
 
 // ---------- internals ----------
@@ -289,7 +323,7 @@ async function pollSignatureConfirmed(
     ) {
       if (status.err) {
         throw new Error(
-          `Transaction ${signature} failed: ${JSON.stringify(status.err)}`
+          `Transaction ${signature} failed: ${safeJson(status.err)}`
         );
       }
       return;

@@ -2,6 +2,8 @@
 
 import React from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import {
   Table,
@@ -11,13 +13,19 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
 import { useTokenBalances } from "./hooks/useTokenBalances";
 import { useRecentTrades } from "./hooks/useRecentTrades";
 import { useMyTrades } from "./hooks/useMyTrades";
 import { useTicker } from "./hooks/useTicker";
 import { useLivePosition, useOpenOrders } from "./hooks/usePortfolio";
-import { useActiveBookIdx, useActiveInstrument } from "@/lib/cleave/markets";
+import {
+  useActiveBookIdx,
+  useActiveBookMarket,
+  useActiveInstrument,
+} from "@/lib/cleave/markets";
 import { useGatewayTicker } from "@/lib/cleave/use-gateway";
+import { submitPlaceOrder, ONBOARDING_DEPOSIT_MICRO } from "@/lib/cleave/order";
 import { TokenIcon } from "./TokenIcon";
 
 const PRICE_SCALE = 1_000_000;
@@ -160,10 +168,14 @@ function Balances() {
 
 // The wallet's live Position on the active market, read off the chain.
 function Positions() {
+  const wallet = useWallet();
+  const queryClient = useQueryClient();
   const posQ = useLivePosition();
   const instrument = useActiveInstrument();
   const bookIdx = useActiveBookIdx();
   const optTicker = useGatewayTicker(bookIdx);
+  const marketAddress = useActiveBookMarket()?.address ?? null;
+  const [closing, setClosing] = React.useState(false);
 
   if (posQ.isLoading) return <EmptyState msg="Loading…" />;
   const live = posQ.data;
@@ -177,14 +189,48 @@ function Positions() {
   const free = p.collateral - p.locked - p.premiumReserved;
   const usd = (v: bigint) => (Number(v) / 1e6).toFixed(2);
 
+  // Account PnL relative to the fixed onboarding deposit. No avg-entry is
+  // tracked on-chain, but equity = collateral (cash claim) + markValue (the
+  // open option's live worth), so PnL = equity − deposit. Updates in realtime
+  // with the mark and reconciles exactly to realized PnL once flattened.
+  const deposit = Number(ONBOARDING_DEPOSIT_MICRO) / 1e6;
+  const equity = Number(p.collateral) / 1e6 + markValue;
+  const pnl = equity - deposit;
+  const havePnl = markMicro > 0n;
+
+  // Close = flatten the net position with a market order: sell a net long,
+  // buy back a net short. Requires opposing liquidity (the MM book).
+  async function onClose() {
+    if (!marketAddress || net === 0) return;
+    setClosing(true);
+    try {
+      const sig = await submitPlaceOrder(wallet, marketAddress, {
+        side: net > 0 ? "sell" : "buy",
+        optionType: instrument.kind,
+        strike: instrument.strike ?? 0,
+        orderType: "market",
+        size: Math.abs(net),
+      });
+      toast.success(`Closed ${Math.abs(net)} × position`, { description: sig });
+      void queryClient.invalidateQueries({ queryKey: ["cleave", "live-position"] });
+      void queryClient.invalidateQueries({ queryKey: ["cleave", "open-orders"] });
+    } catch (err) {
+      toast.error("Close failed", {
+        description: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      setClosing(false);
+    }
+  }
+
   return (
     <Table>
       <TableHeader className="sticky top-0 bg-card">
         <TableRow>
-          {["Instrument", "Net Size", "Long", "Short", "Mark Value", "Collateral", "Locked", "Free"].map(
+          {["Instrument", "Net Size", "Long", "Short", "Mark Value", "PnL", "Collateral", "Locked", "Free", ""].map(
             (h, i) => (
               <TableHead
-                key={h}
+                key={h || "actions"}
                 className={cn(
                   "text-[10px] font-medium uppercase tracking-wide text-muted-foreground",
                   i > 0 && "text-right"
@@ -220,9 +266,28 @@ function Positions() {
           <TableCell className="text-right font-mono">
             {markMicro > 0n ? `$${markValue.toFixed(2)}` : "-"}
           </TableCell>
+          <TableCell
+            className={cn(
+              "text-right font-mono",
+              havePnl ? (pnl > 0 ? "text-bid" : pnl < 0 ? "text-ask" : "") : ""
+            )}
+          >
+            {havePnl ? `${pnl >= 0 ? "+" : "-"}$${Math.abs(pnl).toFixed(2)}` : "-"}
+          </TableCell>
           <TableCell className="text-right font-mono">${usd(p.collateral)}</TableCell>
           <TableCell className="text-right font-mono">${usd(p.locked)}</TableCell>
           <TableCell className="text-right font-mono">${usd(free > 0n ? free : 0n)}</TableCell>
+          <TableCell className="text-right">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 px-2 text-xs"
+              disabled={closing || net === 0 || !marketAddress}
+              onClick={() => void onClose()}
+            >
+              {closing ? "Closing…" : "Close"}
+            </Button>
+          </TableCell>
         </TableRow>
       </TableBody>
     </Table>

@@ -310,23 +310,36 @@ async fn cancel_all_my_orders(rpc: &Rpc, signer: &Keypair, m: &MarketEntry) {
     }
 }
 
-/// Taker tick (CLEAVE_MM_MODE=taker): sweep the top of the ask side with a
-/// small market BUY. Sells need pre-written short capacity on-chain, so the
-/// flow bot only buys - realistic retail flow for hourly calls, and it loads
-/// the makers with shorts, the inventory their quotes are there to warehouse.
+/// Cross the book with a market order for up to `amount` contracts on `side`,
+/// supplying every consumed maker's Position as a writable remaining account.
+/// Returns the amount actually crossed (0 if the book had nothing to hit). The
+/// shared primitive behind the taker flow bot and the maker delta-band hedge.
 ///
-/// `place_market_order` mutates every consumed maker's Position, so each
-/// unique maker owner's position PDA goes in as a writable remaining account;
+/// `place_market_order` mutates every consumed maker's Position, so each unique
+/// maker owner's position PDA rides along as a writable remaining account;
 /// market + mark fill the optional remargin slots.
-async fn taker_tick(rpc: &DualRpc, signer: &Keypair, m: &MarketEntry, size_micro: u64) {
+async fn sweep_take(
+    rpc: &DualRpc,
+    signer: &Keypair,
+    m: &MarketEntry,
+    side: Side,
+    amount: u64,
+) -> u64 {
+    if amount == 0 {
+        return 0;
+    }
     let Some(book) = decode_account::<OrderBook>(&rpc.er, &m.pdas.book).await else {
-        return;
+        return 0;
     };
-
-    let mut want = size_micro;
+    // Buy lifts asks; sell hits bids.
+    let ladder = match side {
+        Side::Buy => &book.asks,
+        Side::Sell => &book.bids,
+    };
+    let mut want = amount;
     let mut makers: Vec<Address> = Vec::new();
     let mut worst = 0u64;
-    for o in &book.asks {
+    for o in ladder {
         if want == 0 {
             break;
         }
@@ -340,14 +353,19 @@ async fn taker_tick(rpc: &DualRpc, signer: &Keypair, m: &MarketEntry, size_micro
         want = want.saturating_sub(o.qty);
     }
     if makers.is_empty() {
-        return; // nobody else quoting (yet)
+        return 0; // nobody else quoting (yet)
     }
-    let amount = size_micro - want; // only what the book can actually fill
+    let fill = amount - want; // only what the book can actually fill
 
     let metas: Vec<AccountMeta> = makers
         .iter()
         .map(|owner| AccountMeta::new(pda::position_pda(&m.market, owner), false))
         .collect();
+    // 5% past the worst level we plan to consume (above for buys, below for sells).
+    let worst_price = match side {
+        Side::Buy => worst.saturating_add(worst / 20),
+        Side::Sell => worst.saturating_sub(worst / 20),
+    };
     let position = pda::position_pda(&m.market, &signer.pubkey());
     let ix = PlaceMarketOrder {
         trader: signer.pubkey(),
@@ -357,19 +375,105 @@ async fn taker_tick(rpc: &DualRpc, signer: &Keypair, m: &MarketEntry, size_micro
         mark: Some(m.pdas.mark),
     }
     .instruction_with_remaining_accounts(
-        PlaceMarketOrderInstructionArgs {
-            side: Side::Buy,
-            amount,
-            // 5% above the worst level we plan to consume.
-            worst_price: worst.saturating_add(worst / 20),
-        },
+        PlaceMarketOrderInstructionArgs { side, amount: fill, worst_price },
         &metas,
     );
     match rpc.er.send_ixs(signer, &[ix]).await {
-        Ok(_) => {
-            tracing::info!(market = %m.market, amount, worst, makers = makers.len(), "taker buy filled")
+        Ok(_) => fill,
+        Err(e) => {
+            tracing::warn!(market = %m.market, err = %e, "market order failed");
+            0
         }
-        Err(e) => tracing::warn!(market = %m.market, err = %e, "taker buy failed"),
+    }
+}
+
+/// Taker tick (CLEAVE_MM_MODE=taker): generate REALISTIC two-way flow so the
+/// makers actually earn (and lose) money. The bot builds a long up to a cap by
+/// market-buying, then unwinds it by market-selling back to flat, then repeats.
+/// The sell leg relies on on-chain netting (a taker sell closes an existing long
+/// without needing short capacity), so every round trip pays the makers the
+/// spread twice while mark moves between the legs hand PnL back and forth.
+async fn taker_tick(
+    rpc: &DualRpc,
+    signer: &Keypair,
+    m: &MarketEntry,
+    size_micro: u64,
+    unwinding: &mut bool,
+) {
+    let position = pda::position_pda(&m.market, &signer.pubkey());
+    let long = decode_account::<Position>(&rpc.er, &position)
+        .await
+        .map(|p| p.long_size)
+        .unwrap_or(0);
+    // Build up to this many contracts long, then unwind to flat and repeat.
+    let cap = size_micro
+        .saturating_mul(config::env_num("CLEAVE_MM_TAKER_CAP_LOTS", 5.0) as u64)
+        .max(1);
+    // Hysteresis: stay in the unwind phase until FLAT, then accumulate again - a
+    // single threshold flip-flops one clip at the cap, leaving the maker fleet
+    // permanently short and the book pinned lopsided. Full round trips let the
+    // depth (and the order book imbalance bar) breathe back toward balanced.
+    if long >= cap {
+        *unwinding = true;
+    } else if long == 0 {
+        *unwinding = false;
+    }
+    let (side, amount, verb) = if *unwinding {
+        (Side::Sell, size_micro.min(long), "sell")
+    } else {
+        (Side::Buy, size_micro, "buy")
+    };
+    let filled = sweep_take(rpc, signer, m, side, amount).await;
+    if filled > 0 {
+        tracing::info!(market = %m.market, amount = filled, "taker {verb} filled");
+    }
+}
+
+/// Maker delta-band hedge - the dynamic part. Net delta = net contracts x the
+/// option's per-contract delta, and that delta MOVES with the mark (gamma), so
+/// as price changes the position's risk drifts even with no new fills. When it
+/// crosses `CLEAVE_MM_MAX_DELTA`, the maker takes liquidity to pull back toward
+/// flat (trim to half the band; hysteresis avoids per-tick churn). This is what
+/// re-shapes the position in real time instead of only resting quotes.
+async fn rebalance_to_delta_band(
+    rpc: &DualRpc,
+    signer: &Keypair,
+    m: &MarketEntry,
+    mark: &MarkState,
+    pos: &Position,
+) {
+    let band = config::env_num("CLEAVE_MM_MAX_DELTA", 30.0);
+    if band <= 0.0 {
+        return; // hedging disabled
+    }
+    // Per-contract delta is WAD-scaled; ~0.5 for an ATM call.
+    let delta_pc = mark.delta as f64 / config::WAD as f64;
+    if delta_pc.abs() < 1e-9 {
+        return; // no directional sensitivity yet (greeks not posted)
+    }
+    let net = pos.long_size as f64 - pos.committed_short as f64; // net contracts
+    let net_delta = net * delta_pc;
+    if net_delta.abs() <= band {
+        return; // inside the risk band - passive quoting handles it
+    }
+    let target = band * 0.5; // trim back to half the band
+    let mut contracts = ((net_delta.abs() - target) / delta_pc.abs()).round() as u64;
+    let (side, verb) = if net_delta > 0.0 {
+        // Too long: sell to flatten (netting closes the long), capped at the long.
+        contracts = contracts.min(pos.long_size);
+        (Side::Sell, "sell")
+    } else {
+        (Side::Buy, "buy") // too short: buy to offset
+    };
+    if contracts == 0 {
+        return;
+    }
+    let filled = sweep_take(rpc, signer, m, side, contracts).await;
+    if filled > 0 {
+        tracing::info!(
+            market = %m.market, filled, net_delta = net_delta as i64, band = band as i64,
+            "rebalance: {verb} to delta band"
+        );
     }
 }
 
@@ -386,6 +490,12 @@ async fn main() -> Result<()> {
         levels: config::env_num("CLEAVE_MM_LEVELS", 3.0) as u64,
         tick_bps: config::env_num("CLEAVE_MM_TICK_BPS", 10.0) as u64,
         inv_skew_bps: config::env_num("CLEAVE_MM_INV_SKEW_BPS", 5.0) as u64,
+        // Profitability/risk knobs: widen the spread and skew per-side size as
+        // inventory builds, so the MM earns the spread on two-way flow but caps
+        // how much it loses warehousing a one-sided run. See quoter.rs.
+        risk_bps: config::env_num("CLEAVE_MM_RISK_BPS", 8.0) as u64,
+        max_spread_bps: config::env_num("CLEAVE_MM_MAX_SPREAD_BPS", 200.0) as u64,
+        size_skew_pct: config::env_num("CLEAVE_MM_SIZE_SKEW_PCT", 15.0) as u64,
     };
 
     // maker (default) quotes a ladder; taker generates retail-style flow by
@@ -410,6 +520,9 @@ async fn main() -> Result<()> {
     // alone instead of being cancelled and re-placed every tick.
     let mut ladders: std::collections::HashMap<Address, std::collections::HashMap<(u8, u64), u64>> =
         std::collections::HashMap::new();
+    // Taker round-trip phase per market: false = accumulating (buying up to the
+    // cap), true = unwinding (selling back to flat). See taker_tick.
+    let mut taker_phase: std::collections::HashMap<Address, bool> = std::collections::HashMap::new();
     // Monotonic counter used only to mint unique client_order_ids; advances each
     // tick so a replaced level's new order never collides with the old one.
     let mut epoch: u64 = now_ts() as u64;
@@ -445,6 +558,20 @@ async fn main() -> Result<()> {
             if m.data.paused {
                 continue;
             }
+            // Make only markets whose order book is delegated to the ER: the
+            // lister delegates live (pre-expiry) markets, and quoting an
+            // undelegated book would just revert on the ER. Combined with the
+            // expiry check above, the MM quotes exactly the live, hot series.
+            let book_delegated = rpc
+                .base
+                .account(&m.pdas.book)
+                .await
+                .ok()
+                .flatten()
+                .map_or(false, |a| rpc::is_delegated(&a.owner));
+            if !book_delegated {
+                continue;
+            }
             if !ready.contains(&m.market) {
                 // Collateral the configured ladder needs: every ask level must be
                 // backed by written short capacity (~strike per contract), plus a
@@ -458,7 +585,14 @@ async fn main() -> Result<()> {
                     .levels
                     .saturating_mul(q.size_micro)
                     .saturating_mul(collateral_per_contract);
-                let want_collateral = ask_need.saturating_add(ask_need / 5);
+                // Floor the target at the configured per-market deposit so the
+                // position carries headroom for OI built up by taker flow, not
+                // just one ladder's worth - otherwise free collateral craters
+                // after the first fills and writes revert (6021). Also lets a
+                // restart top up an already-delegated position to the new size.
+                let deposit_micro = config::env_num("CLEAVE_MM_DEPOSIT_MICRO", 0.0) as u64;
+                let want_collateral =
+                    ask_need.saturating_add(ask_need / 5).max(deposit_micro);
                 if ensure_position(&rpc, &signer, m, want_collateral, &mut topped).await {
                     // Cancel any stale orders from a previous run before quoting.
                     cancel_all_my_orders(&rpc.er, &signer, m).await;
@@ -470,7 +604,8 @@ async fn main() -> Result<()> {
 
             if taker_mode {
                 if !paused {
-                    taker_tick(&rpc, &signer, m, taker_size).await;
+                    let phase = taker_phase.entry(m.market).or_insert(false);
+                    taker_tick(&rpc, &signer, m, taker_size, phase).await;
                 }
                 continue;
             }
@@ -510,10 +645,8 @@ async fn main() -> Result<()> {
                     .unwrap_or_default();
 
             // Mark price drives the ladder. Inventory = net long - short.
-            let mark_price = decode_account::<MarkState>(&rpc.er, &m.pdas.mark)
-                .await
-                .map(|x| x.mark_price)
-                .unwrap_or(0);
+            let mark_state = decode_account::<MarkState>(&rpc.er, &m.pdas.mark).await;
+            let mark_price = mark_state.as_ref().map(|x| x.mark_price).unwrap_or(0);
             let pos_state = decode_account::<Position>(&rpc.er, &position).await;
 
             let inventory: i128 = pos_state.as_ref()
@@ -535,6 +668,14 @@ async fn main() -> Result<()> {
                         .saturating_sub(p.resting_sell)
                 })
                 .unwrap_or(0);
+            // Total short capacity not already assigned to a fill = short_size −
+            // committed_short. This (NOT `sellable`) sizes how much to write: our
+            // own resting asks already hold `resting_sell` of this capacity and
+            // are part of `total_ask_qty`, so sizing against `sellable` would
+            // double-count them and write the whole ladder again every epoch.
+            let uncommitted_short: u64 = pos_state.as_ref()
+                .map(|p| p.short_size.saturating_sub(p.committed_short))
+                .unwrap_or(0);
 
             let quotes = q.quotes(mark_price, inventory);
             if quotes.is_empty() {
@@ -546,13 +687,16 @@ async fn main() -> Result<()> {
                 .saturating_mul(m.data.contract_size)
                 / config::SCALE_UNIT;
 
-            // How many ask slots need short capacity?
-            let ask_count = quotes.iter().filter(|qt| qt.side != 0).count() as u64;
-            let total_ask_qty = ask_count.saturating_mul(q.size_micro);
+            // Short capacity needed = the actual ask quantity this epoch (sizes
+            // vary per side now that the quoter skews size with inventory).
+            let total_ask_qty: u64 = quotes.iter().filter(|qt| qt.side != 0).map(|qt| qt.qty_micro).sum();
 
-            // Ensure enough written short capacity for all asks this epoch.
-            if total_ask_qty > sellable {
-                let to_write = total_ask_qty - sellable;
+            // Ensure enough written short capacity for all asks this epoch. Size
+            // against uncommitted_short (not sellable): our resting asks already
+            // reserved `resting_sell` of that capacity, so this writes only the
+            // shortfall once instead of the whole ladder again every epoch.
+            if total_ask_qty > uncommitted_short {
+                let to_write = total_ask_qty - uncommitted_short;
                 let write_cost = collateral_per_contract.saturating_mul(to_write);
                 if write_cost > 0 && write_cost <= free_collateral {
                     let ix = Write {
@@ -598,7 +742,7 @@ async fn main() -> Result<()> {
                 // Skip bids we can't afford: premium = amount × price micro-USDC.
                 // Leave any existing order for the slot in place rather than pull it.
                 if quote.side == 0 {
-                    let premium = q.size_micro.saturating_mul(quote.price_micro);
+                    let premium = quote.qty_micro.saturating_mul(quote.price_micro);
                     if premium > free_collateral {
                         tracing::warn!(
                             market = %m.market,
@@ -637,6 +781,13 @@ async fn main() -> Result<()> {
                     }
                 }
             }
+
+            // Dynamic delta-band hedge: re-shape the position in real time as the
+            // mark moves, taking liquidity to pull net delta back inside the band.
+            if let (Some(ms), Some(p)) = (mark_state.as_ref(), pos_state.as_ref()) {
+                rebalance_to_delta_band(&rpc, &signer, m, ms, p).await;
+            }
+
             tracing::debug!(
                 market = %m.market,
                 mark = mark_price,

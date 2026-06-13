@@ -61,6 +61,11 @@ struct ListerConfig {
     oracle_feed_id: [u8; 32],
     cadence: plan::Cadence,
     cadence_name: String,
+    /// IANA timezone for daily expiries (e.g. Europe/London). When set and the
+    /// cadence is daily, expiries land at `expiry_hour_local`:00 LOCAL time,
+    /// DST-correct - so UK markets roll at UK midnight year-round.
+    expiry_tz: Option<chrono_tz::Tz>,
+    expiry_hour_local: u32,
     ahead: usize,
     min_horizon_secs: i64,
     strikes: usize,
@@ -88,6 +93,18 @@ impl ListerConfig {
         let hour = config::env_num("CLEAVE_LISTER_EXPIRY_HOUR_UTC", 8.0) as i64;
         let weekday = std::env::var("CLEAVE_LISTER_EXPIRY_WEEKDAY").unwrap_or_else(|_| "fri".into());
         let cadence = plan::Cadence::parse(&cadence_name, hour, &weekday);
+        // Optional IANA tz for DST-correct daily expiries (e.g. Europe/London).
+        let expiry_tz = std::env::var("CLEAVE_LISTER_EXPIRY_TZ")
+            .ok()
+            .filter(|s| !s.is_empty())
+            .and_then(|s| match s.parse::<chrono_tz::Tz>() {
+                Ok(tz) => Some(tz),
+                Err(_) => {
+                    tracing::warn!(tz = %s, "bad CLEAVE_LISTER_EXPIRY_TZ - falling back to UTC anchor");
+                    None
+                }
+            });
+        let expiry_hour_local = config::env_num("CLEAVE_LISTER_EXPIRY_HOUR", 0.0) as u32;
         let hourly = cadence.period_secs <= 3_600;
         let twap_default = if hourly { 600.0 } else { 3_600.0 };
         let min_horizon_default = if hourly { 300.0 } else { 3_600.0 };
@@ -112,6 +129,8 @@ impl ListerConfig {
             ),
             cadence,
             cadence_name,
+            expiry_tz,
+            expiry_hour_local,
             ahead: config::env_num("CLEAVE_LISTER_AHEAD", 2.0) as usize,
             min_horizon_secs: config::env_num("CLEAVE_LISTER_MIN_HORIZON_SECS", min_horizon_default)
                 as i64,
@@ -438,7 +457,14 @@ async fn tick(rpc: &DualRpc, signer: &Keypair, cfg: &ListerConfig) -> Result<()>
         sample.price_usd
     };
 
-    let expiries = plan::next_expiries(now, cfg.cadence, cfg.ahead, cfg.min_horizon_secs);
+    // Daily + a timezone => DST-correct local-day expiries (UK midnight etc.);
+    // otherwise the plain UTC-anchored cadence.
+    let expiries = match cfg.expiry_tz {
+        Some(tz) if cfg.cadence.period_secs == plan::DAY => {
+            plan::next_daily_expiries_tz(now, tz, cfg.expiry_hour_local, cfg.ahead, cfg.min_horizon_secs)
+        }
+        _ => plan::next_expiries(now, cfg.cadence, cfg.ahead, cfg.min_horizon_secs),
+    };
     let strikes = plan::strike_ladder(spot, cfg.step_usd, cfg.strikes);
     if strikes.is_empty() {
         return Err(anyhow!("empty strike ladder for spot {spot}"));
@@ -490,6 +516,8 @@ async fn main() -> Result<()> {
     tracing::info!(
         admin = %signer.pubkey(),
         cadence = %cfg.cadence_name,
+        expiry_tz = cfg.expiry_tz.map(|t| t.name()).unwrap_or("utc-anchor"),
+        expiry_hour_local = cfg.expiry_hour_local,
         ahead = cfg.ahead,
         strikes = cfg.strikes,
         step_usd = cfg.step_usd,

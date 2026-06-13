@@ -8,6 +8,10 @@
   ],
   "scripts": {
     "dev": "bun --filter app dev",
+    "app:dev": "bun --filter app dev",
+    "app:build": "bun --filter app build",
+    "app:start": "bun --filter app start",
+    "app:lint": "bun --filter app lint",
     "build:app": "bun --filter app build",
     "build:sdk": "bun --filter @cleave/sdk-ts build",
     "typecheck": "bun --filter '*' typecheck",
@@ -19,6 +23,7 @@
     "program:build": "anchor build",
     "program:deploy": "solana program deploy target/deploy/cleave.so --program-id target/deploy/cleave-keypair.json --url ${CLEAVE_BASE_RPC:-https://api.devnet.solana.com}",
     "backend:all": "bash backend/run-all.sh",
+    "mm:all": "bash backend/run-mm.sh",
     "backend:up": "docker compose -f backend/docker-compose.yml up -d",
     "backend:down": "docker compose -f backend/docker-compose.yml down",
     "backend:build": "cargo build --manifest-path backend/Cargo.toml",

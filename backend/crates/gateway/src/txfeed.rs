@@ -109,7 +109,7 @@ async fn subscribe_logs(
             {
                 Ok(c) => c,
                 Err(e) => {
-                    tracing::warn!(layer, err = %e, "tx feed ws connect failed; retrying");
+                    tracing::info!(layer, err = %e, "tx feed ws connect failed; retrying");
                     tokio::time::sleep(Duration::from_secs(10)).await;
                     continue;
                 }
@@ -129,7 +129,7 @@ async fn subscribe_logs(
         {
             Ok(s) => s,
             Err(e) => {
-                tracing::warn!(layer, err = %e, "logs_subscribe failed; retrying");
+                tracing::info!(layer, err = %e, "logs_subscribe failed; retrying");
                 tokio::time::sleep(Duration::from_secs(10)).await;
                 continue;
             }
@@ -150,7 +150,7 @@ async fn subscribe_logs(
                 break;
             }
         }
-        tracing::warn!(layer, %market, "tx feed stream closed; reconnecting");
+        tracing::info!(layer, %market, "tx feed stream closed; reconnecting");
         tokio::time::sleep(Duration::from_secs(2)).await;
     }
     tracing::info!(layer, %market, "tx feed retired (market closed)");

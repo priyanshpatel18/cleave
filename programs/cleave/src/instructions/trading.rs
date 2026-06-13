@@ -92,16 +92,34 @@ fn apply_fill(
 
     let credit = premium.checked_sub(fee).ok_or(CleaveError::MathOverflow)?;
     seller.collateral = seller.collateral.checked_add(credit).ok_or(CleaveError::MathOverflow)?;
+    // Netting close: a taker seller (market sell - never a resting maker) that
+    // already holds longs closes them first instead of stacking a new short
+    // leg, so a long can be flattened without writing short capacity. Resting
+    // makers explicitly wrote short capacity, so they always commit short.
+    // `new_short` is the residual fill that becomes a genuine short.
+    let close_long = if seller_was_resting {
+        0
+    } else {
+        fill.min(seller.long_size)
+    };
+    seller.long_size = seller
+        .long_size
+        .checked_sub(close_long)
+        .ok_or(CleaveError::MathOverflow)?;
+    let new_short = fill.checked_sub(close_long).ok_or(CleaveError::MathOverflow)?;
     seller.committed_short = seller
         .committed_short
-        .checked_add(fill)
+        .checked_add(new_short)
         .ok_or(CleaveError::MathOverflow)?;
     if seller_was_resting {
         seller.resting_sell = seller.resting_sell.saturating_sub(fill);
     }
 
-    book.open_interest_long = book.open_interest_long.checked_add(fill).ok_or(CleaveError::MathOverflow)?;
-    book.open_interest_short = book.open_interest_short.checked_add(fill).ok_or(CleaveError::MathOverflow)?;
+    // The buyer always opens `fill` longs; the seller closed `close_long` of
+    // them, so only `new_short` is genuinely new open interest on each side - a
+    // netted long is transferred from seller to buyer, not newly created.
+    book.open_interest_long = book.open_interest_long.checked_add(new_short).ok_or(CleaveError::MathOverflow)?;
+    book.open_interest_short = book.open_interest_short.checked_add(new_short).ok_or(CleaveError::MathOverflow)?;
     book.protocol_fees = book.protocol_fees.checked_add(fee).ok_or(CleaveError::MathOverflow)?;
     book.fills_since_last_commit = book.fills_since_last_commit.saturating_add(1);
     book.turnover_since_last_commit = book.turnover_since_last_commit.saturating_add(premium);
@@ -402,8 +420,11 @@ pub fn place_market_order<'info>(
                 }
                 require!(best.owner != taker_owner, CleaveError::SelfTrade);
                 let fill = remaining_qty.min(best.qty);
+                // A taker sells down an existing long without short capacity
+                // (netting close); only the residual beyond the long needs it.
+                let short_needed = fill.saturating_sub(taker.long_size);
                 require!(
-                    taker.sellable_short() >= fill,
+                    taker.sellable_short() >= short_needed,
                     CleaveError::InsufficientShortCapacity
                 );
                 let maker = makers

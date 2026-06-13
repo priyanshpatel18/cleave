@@ -87,9 +87,15 @@ export default function OrderForm() {
           : 0n
       ) / 1e6
     : null;
-  const sellable = p
+  // Max contracts the trader can SELL. The venue is fully collateralized, so a
+  // sell needs either an existing long to close (netting, market only), already
+  // written short capacity, or free collateral to write NEW short capacity
+  // (~strike per contract). submitPlaceOrder writes the shortfall in-tx.
+  const shortCapacity = p
     ? Number(p.shortSize - p.committedShort - p.restingSell)
     : null;
+  const longSize = p ? Number(p.longSize) : 0;
+  const strikeUsd = instrument.strike ?? 0;
 
   const contracts = Number(sizeVal) || 0;
   const estFillAsk = bestAskRaw ? bestAskRaw / PRICE_SCALE : null;
@@ -109,15 +115,28 @@ export default function OrderForm() {
   const takerFeeRate = 0.0005;
   const feeUSD = premiumUSD * takerFeeRate;
 
+  // Short capacity the trader could WRITE from free collateral (~strike each).
+  const writableShorts =
+    freeCollateral !== null && strikeUsd > 0
+      ? Math.floor(freeCollateral / strikeUsd)
+      : 0;
+  // Max sellable: a market sell nets an existing long first (netting), plus any
+  // written-but-unsold capacity, plus what we can write now from free collateral.
+  // A resting limit sell can't net the long, so it excludes longSize.
+  const maxSell =
+    (orderType === "Market" ? longSize : 0) +
+    (shortCapacity ?? 0) +
+    writableShorts;
+
   const sizeError = sizeTouched ? validateSize(sizeVal) : null;
   const slippageError = validateSlippage(customSlippage);
   // Side-aware affordability: buys reserve premium from free collateral;
-  // sells need written short capacity (the venue is fully collateralized).
+  // sells need an existing long, written capacity, or free collateral to write it.
   const affordError =
     side === "bid" && freeCollateral !== null && premiumUSD > freeCollateral
       ? "Premium exceeds free collateral"
-      : side === "ask" && sellable !== null && contracts > sellable
-        ? `You can sell at most ${sellable} contract${sellable === 1 ? "" : "s"}`
+      : side === "ask" && p !== undefined && contracts > maxSell
+        ? `You can sell at most ${maxSell} contract${maxSell === 1 ? "" : "s"}`
         : null;
   const isInvalid =
     !!validateSize(sizeVal) ||
@@ -293,7 +312,7 @@ export default function OrderForm() {
                 <>
                   Sellable{" "}
                   <span className="text-foreground font-mono">
-                    {sellable !== null ? sellable : "-"}
+                    {p !== undefined ? maxSell : "-"}
                   </span>
                 </>
               )}

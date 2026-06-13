@@ -13,6 +13,7 @@ import {
   getInitializePositionInstruction,
   getPlaceOrderInstruction,
   getPlaceMarketOrderInstruction,
+  getWriteInstruction,
   Side,
   OrderType,
   CLEAVE_PROGRAM_ADDRESS,
@@ -26,7 +27,7 @@ import {
   kitSignerFromWallet,
   pkToAddress,
   sendIxsToBase,
-  sendIxToEr,
+  sendIxsToEr,
 } from "@/lib/solana/kit";
 import {
   findMarketPdaCurrent,
@@ -153,11 +154,18 @@ export function useTraderReadiness(
  * One base-layer tx: init Position if missing, deposit USDC, delegate to the
  * ER. Skips steps already done, so re-running heals a partial onboarding.
  */
+/**
+ * Collateral deposited when a trader onboards (init Position → deposit →
+ * delegate). Fixed so the Positions panel can use it as the PnL cost basis
+ * (no avg-entry is tracked on-chain). Keep the banner copy in sync.
+ */
+export const ONBOARDING_DEPOSIT_MICRO = 1_000_000_000n; // 1000 USDC-Dev
+
 export async function submitInitTraderAccount(
   wallet: WalletContextState,
   // The LIVE on-chain market address (useActiveBookMarket().address).
   marketAddress: string,
-  depositMicro: bigint = 1_000_000_000n // 1000 USDC-Dev
+  depositMicro: bigint = ONBOARDING_DEPOSIT_MICRO
 ): Promise<string> {
   if (!wallet.publicKey || !wallet.signTransaction) {
     throw new Error("Wallet is not connected");
@@ -262,6 +270,35 @@ export async function submitPlaceOrder(
 
   const erRpc = createErRpc();
 
+  // Sells are fully collateralized: the trader needs written short capacity to
+  // sell beyond any long they already hold. Write the shortfall in the SAME tx
+  // (one signature) so a user can actually SELL/short, not just sell pre-written
+  // capacity. A market sell nets the long first (on-chain netting) so it only
+  // needs capacity for the excess; a resting limit sell needs the full amount.
+  let writeIx: ReturnType<typeof getWriteInstruction> | null = null;
+  if (side === Side.Sell) {
+    const pos = await fetchMaybePosition(erRpc, positionPda);
+    const long = pos.exists ? pos.data.longSize : 0n;
+    const capacity = pos.exists
+      ? pos.data.shortSize - pos.data.committedShort - pos.data.restingSell
+      : 0n;
+    const need =
+      input.orderType === "market"
+        ? amount > long
+          ? amount - long
+          : 0n
+        : amount;
+    const toWrite = need > capacity ? need - capacity : 0n;
+    if (toWrite > 0n) {
+      writeIx = getWriteInstruction({
+        owner: signer,
+        market: marketPda,
+        position: positionPda,
+        amount: toWrite,
+      });
+    }
+  }
+
   if (input.orderType === "limit") {
     const ix = getPlaceOrderInstruction({
       trader: signer,
@@ -273,7 +310,7 @@ export async function submitPlaceOrder(
       price,
       clientOrderId,
     });
-    return sendIxToEr(erRpc, signer, ix);
+    return sendIxsToEr(erRpc, signer, writeIx ? [writeIx, ix] : [ix]);
   }
 
   // Market order: every consumed maker's position PDA must ride along as a
@@ -316,5 +353,5 @@ export async function submitPlaceOrder(
     ...ix,
     accounts: [...ix.accounts, ...makerMetas],
   };
-  return sendIxToEr(erRpc, signer, withMakers);
+  return sendIxsToEr(erRpc, signer, writeIx ? [writeIx, withMakers] : [withMakers]);
 }
