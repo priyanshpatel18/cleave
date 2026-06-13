@@ -398,11 +398,21 @@ struct MarketQuery {
     market: String,
 }
 
+#[derive(serde::Deserialize)]
+struct FillsQuery {
+    market: String,
+    #[serde(default)]
+    since: i64,
+    /// Optional base58 wallet: restricts to that trader's maker fills.
+    #[serde(default)]
+    owner: Option<String>,
+}
+
 async fn rest_fills(
     State(st): State<SharedState>,
-    axum::extract::Query(q): axum::extract::Query<HistoryQuery>,
+    axum::extract::Query(q): axum::extract::Query<FillsQuery>,
 ) -> impl IntoResponse {
-    Json(rest::get_fills(&st.pool, &q.market, q.since).await)
+    Json(rest::get_fills(&st.pool, &q.market, q.since, q.owner.as_deref()).await)
 }
 
 async fn rest_oi(

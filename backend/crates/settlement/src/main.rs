@@ -11,9 +11,10 @@ use anyhow::Result;
 use cleave_backend_core::{
     config, init_tracing,
     markets::{self, MarketEntry},
+    pda,
     rpc::{self, dual, load_keypair, Rpc},
     sdk::{
-        accounts::{OracleObservations as Observations, Settlement},
+        accounts::{Market, OracleObservations as Observations, Settlement},
         instructions::{SettleExpiry, UndelegateBook},
     },
     teardown,
@@ -70,6 +71,68 @@ fn note_failure(backoff: &mut Backoff, market: &Address, now: i64) {
     let delay = (30i64 << e.0.min(5)).min(900);
     e.1 = now + delay;
     tracing::warn!(market = %market, attempts = e.0, retry_in_secs = delay, "backing off");
+}
+
+/// Assert the explicit solvency invariant for a just-settled market: vault +
+/// insurance must cover the total payout owed to longs. Logs loudly on a
+/// shortfall or when the on-chain strike cap short-changes deep-ITM longs.
+async fn log_solvency(base: &Rpc, m: &MarketEntry, s: &Settlement) {
+    // OI is snapshotted onto the Market by settle_expiry; re-read it fresh
+    // rather than trusting the pre-settle discovery snapshot.
+    let oi_long = match base.account(&m.market).await {
+        Ok(Some(acc)) => Market::from_bytes(&acc.data)
+            .map(|mk| mk.open_interest_long)
+            .unwrap_or(m.data.open_interest_long),
+        _ => m.data.open_interest_long,
+    };
+    let vault_bal = base
+        .token_account_info(&m.pdas.vault)
+        .await
+        .ok()
+        .flatten()
+        .map_or(0, |t| t.amount);
+    let ins_bal = base
+        .token_account_info(&pda::insurance_pda(&m.market))
+        .await
+        .ok()
+        .flatten()
+        .map_or(0, |t| t.amount);
+
+    let rep = plan::solvency_report(
+        oi_long,
+        s.payout_per_long,
+        vault_bal,
+        ins_bal,
+        m.data.strike,
+        m.data.contract_size,
+        s.final_mark,
+        m.data.kind,
+    );
+    if rep.is_solvent() {
+        tracing::info!(
+            market = %m.market,
+            total_payout = %rep.total_payout,
+            available = %rep.available,
+            "solvency ok"
+        );
+    } else {
+        tracing::error!(
+            market = %m.market,
+            total_payout = %rep.total_payout,
+            available = %rep.available,
+            shortfall = %rep.shortfall,
+            "SOLVENCY: vault+insurance under total long payout; longs will be short-changed"
+        );
+    }
+    if rep.cap_binding() {
+        tracing::warn!(
+            market = %m.market,
+            capped_loss_per_long = rep.capped_loss_per_long,
+            final_mark = s.final_mark,
+            strike = m.data.strike,
+            "SOLVENCY: strike cap binding; deep-ITM longs paid less than intrinsic"
+        );
+    }
 }
 
 async fn tick(
@@ -192,6 +255,8 @@ async fn tick(
                                 payout_per_long = payout,
                                 "settled"
                             );
+                            // Explicit solvency invariant on the freshly-settled market.
+                            log_solvency(base, m, &s).await;
                         }
                     }
                 }

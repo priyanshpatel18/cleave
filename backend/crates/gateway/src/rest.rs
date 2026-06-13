@@ -60,17 +60,34 @@ pub async fn get_markets(pool: &PgPool) -> Value {
     }
 }
 
-pub async fn get_fills(pool: &PgPool, market: &str, since_i64: i64) -> Value {
-    let rows = sqlx::query(
-        "SELECT market, slot, seq, price::text AS price, qty::text AS qty, maker, \
-         taker_side, ts \
-         FROM fills WHERE market = $1 AND ts >= $2 ORDER BY ts DESC LIMIT $3",
-    )
-    .bind(market)
-    .bind(since_i64)
-    .bind(LIMIT)
-    .fetch_all(pool)
-    .await;
+/// Fills for a market since `since_i64`. When `owner` is set, only fills where
+/// that wallet was the resting MAKER are returned - the per-user trade history.
+/// (Taker-side fills aren't attributable from book-diff derivation; see the
+/// `taker` follow-up note on the indexer.)
+pub async fn get_fills(pool: &PgPool, market: &str, since_i64: i64, owner: Option<&str>) -> Value {
+    const SELECT: &str = "SELECT market, slot, seq, price::text AS price, qty::text AS qty, \
+         maker, taker_side, ts FROM fills WHERE market = $1 AND ts >= $2";
+    let rows = match owner {
+        Some(owner) => {
+            sqlx::query(&format!(
+                "{SELECT} AND maker = $3 ORDER BY ts DESC LIMIT $4"
+            ))
+            .bind(market)
+            .bind(since_i64)
+            .bind(owner)
+            .bind(LIMIT)
+            .fetch_all(pool)
+            .await
+        }
+        None => {
+            sqlx::query(&format!("{SELECT} ORDER BY ts DESC LIMIT $3"))
+                .bind(market)
+                .bind(since_i64)
+                .bind(LIMIT)
+                .fetch_all(pool)
+                .await
+        }
+    };
 
     match rows {
         Ok(rows) => Value::Array(

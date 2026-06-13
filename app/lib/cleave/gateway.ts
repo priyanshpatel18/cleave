@@ -34,6 +34,20 @@ export function gatewayWsUrl(): string | null {
   return process.env.NEXT_PUBLIC_CLEAVE_GATEWAY_WS ?? null;
 }
 
+/**
+ * Gateway REST base: explicit `NEXT_PUBLIC_CLEAVE_GATEWAY_HTTP`, else derived
+ * from the WS url (ws->http, strip trailing /ws). `null` when unconfigured.
+ */
+export function gatewayHttpBase(): string | null {
+  const explicit = process.env.NEXT_PUBLIC_CLEAVE_GATEWAY_HTTP?.replace(/\/$/, "");
+  if (explicit) return explicit;
+  const ws = gatewayWsUrl();
+  return (
+    ws?.replace(/^wss:/, "https:").replace(/^ws:/, "http:").replace(/\/ws\/?$/, "") ??
+    null
+  );
+}
+
 /** Fallback market index from env (defaults to 0). */
 export function gatewayMarketIdx(): number {
   const raw = process.env.NEXT_PUBLIC_CLEAVE_GATEWAY_MARKET_IDX ?? "0";
@@ -183,10 +197,7 @@ export async function fetchCandles(
   periodSecs: number,
   sinceTs = 0
 ): Promise<SpotCandle[]> {
-  const ws = gatewayWsUrl();
-  const base =
-    process.env.NEXT_PUBLIC_CLEAVE_GATEWAY_HTTP?.replace(/\/$/, "") ??
-    ws?.replace(/^wss:/, "https:").replace(/^ws:/, "http:").replace(/\/ws\/?$/, "");
+  const base = gatewayHttpBase();
   if (!base) return [];
   const res = await fetch(
     `${base}/candles?period_secs=${periodSecs}&since=${sinceTs}`,

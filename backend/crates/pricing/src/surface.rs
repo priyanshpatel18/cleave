@@ -95,6 +95,52 @@ pub fn mark_greeks(spot: f64, strike: f64, t: f64, iv: f64, kind: Kind) -> (u64,
     (float_to_micro(g.price, 6), iv_to_bps(iv))
 }
 
+const SECS_PER_YEAR: f64 = 365.25 * 24.0 * 3600.0;
+
+/// Annualised realised volatility via an EWMA of per-second-normalised squared
+/// log returns over a `(unix_secs, price)` series ordered oldest -> newest.
+///
+/// Each squared log return is scaled by `SECS_PER_YEAR / dt` to an annualised
+/// instantaneous variance, so irregular sampling and gaps (a long `dt` with a
+/// small move reads as low instantaneous variance) are handled gracefully.
+/// `lambda` is the EWMA decay on that variance (RiskMetrics-style); larger =
+/// smoother/slower. Returns `None` until at least `min_returns` usable returns
+/// exist, so the caller can fall back to a seed vol while history warms up.
+pub fn realized_vol_ewma(samples: &[(i64, f64)], min_returns: usize, lambda: f64) -> Option<f64> {
+    let lambda = lambda.clamp(0.0, 0.999_999);
+    let mut var: Option<f64> = None;
+    let mut used = 0usize;
+    for w in samples.windows(2) {
+        let (t0, p0) = w[0];
+        let (t1, p1) = w[1];
+        let dt = (t1 - t0) as f64;
+        if dt <= 0.0 || !(p0 > 0.0) || !(p1 > 0.0) {
+            continue; // duplicate/old timestamp or bad price -> skip
+        }
+        let r = (p1 / p0).ln();
+        let inst = r * r * (SECS_PER_YEAR / dt); // annualised instantaneous variance
+        var = Some(match var {
+            Some(prev) => lambda * prev + (1.0 - lambda) * inst,
+            None => inst,
+        });
+        used += 1;
+    }
+    match var {
+        Some(v) if used >= min_returns.max(1) && v.is_finite() && v >= 0.0 => Some(v.sqrt()),
+        _ => None,
+    }
+}
+
+/// Turn a realised-vol estimate into a quotable IV: apply a vol-risk-premium
+/// multiplier (options trade above realised vol) and clamp to `[floor, cap]`.
+pub fn quotable_iv(realized: f64, premium: f64, floor: f64, cap: f64) -> f64 {
+    let iv = realized * premium.max(0.0);
+    if !iv.is_finite() {
+        return floor;
+    }
+    iv.clamp(floor, cap.max(floor))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -175,6 +221,52 @@ mod tests {
         // a price above the no-arb upper bound for a call is skipped
         let s = build_surface(100.0, 0.5, &[(100.0, 1_000.0, Kind::Call)]);
         assert!(s.is_empty());
+    }
+
+    #[test]
+    fn realized_vol_none_until_enough_returns() {
+        // one sample -> no returns; two samples -> one return, still < min.
+        assert!(realized_vol_ewma(&[(0, 100.0)], 5, 0.97).is_none());
+        assert!(realized_vol_ewma(&[(0, 100.0), (1, 100.5)], 5, 0.97).is_none());
+    }
+
+    #[test]
+    fn realized_vol_recovers_known_annual_sigma() {
+        // Build a 1s-spaced path with constant per-step log return r so that the
+        // annualised vol is exactly sigma: r = sigma / sqrt(SECS_PER_YEAR).
+        let sigma = 0.80;
+        let r = sigma / SECS_PER_YEAR.sqrt();
+        let mut samples = Vec::new();
+        let mut p = 100.0_f64;
+        for t in 0..600 {
+            samples.push((t as i64, p));
+            p *= r.exp(); // each step is exactly r in log space
+        }
+        let v = realized_vol_ewma(&samples, 30, 0.97).unwrap();
+        // constant instantaneous variance -> EWMA converges to it exactly.
+        assert!((v - sigma).abs() < 1e-3, "vol {v} vs {sigma}");
+    }
+
+    #[test]
+    fn realized_vol_skips_bad_and_duplicate_timestamps() {
+        // duplicate ts (dt=0) and a non-positive price are skipped, not panics.
+        let s = [(0, 100.0), (0, 100.0), (1, 101.0), (2, -5.0), (3, 102.0)];
+        // 2 usable returns (0->1s: 100->101, 2->3s: skipped due to -5 then 102? )
+        // returns: (0,100)->(0,100) dt=0 skip; (0,100)->(1,101) ok;
+        // (1,101)->(2,-5) bad price skip; (2,-5)->(3,102) bad price skip.
+        assert!(realized_vol_ewma(&s, 5, 0.97).is_none()); // only 1 usable < 5
+        assert!(realized_vol_ewma(&s, 1, 0.97).is_some());
+    }
+
+    #[test]
+    fn quotable_iv_applies_premium_and_clamps() {
+        // premium scales realised vol
+        assert!((quotable_iv(0.50, 1.2, 0.1, 3.0) - 0.60).abs() < 1e-9);
+        // clamp to floor / cap
+        assert_eq!(quotable_iv(0.01, 1.0, 0.2, 3.0), 0.2);
+        assert_eq!(quotable_iv(5.0, 1.0, 0.2, 3.0), 3.0);
+        // non-finite -> floor
+        assert_eq!(quotable_iv(f64::NAN, 1.0, 0.2, 3.0), 0.2);
     }
 
     #[test]

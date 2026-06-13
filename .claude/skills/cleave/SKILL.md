@@ -11,7 +11,7 @@ Current phase: stress-testing MagicBlock cranks/validator on **one hourly
 market** (ATM call, expiry at x:00 UTC sharp); user trading is disabled
 (observation mode), market maker provides the live book.
 
-- Program ID: `CLVnx6TPbXnhiy6exZUMcGFvEZkPieVwZJcs891ffwFn` (declare_id in
+- Program ID: `CLVESRs3BJ2eefB5fwgPQFog7KCxmPYMPZ5TSQNjuBXy` (declare_id in
   `programs/cleave/src/lib.rs`, mirrored in `sdk/rust` + `sdk/ts` generated code
   and both `.env`s - keep all in sync when redeploying).
 - Layers: base = devnet (Helius RPC in backend/.env), ER = `devnet.magicblock.app`

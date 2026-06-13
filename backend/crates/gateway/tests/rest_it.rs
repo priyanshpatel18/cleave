@@ -95,14 +95,20 @@ async fn rest_handlers_against_live_db() {
     );
 
     // fills handler returns 2 rows, NUMERIC kept as string.
-    let fills = rest_shim::get_fills(&pool, market, 0).await;
+    let fills = rest_shim::get_fills(&pool, market, 0, None).await;
     let farr = fills.as_array().expect("fills is array");
     assert_eq!(farr.len(), 2, "two fills expected");
     assert!(farr[0]["price"].is_string(), "price kept as string");
     assert_eq!(farr[0]["maker"], "MakerPubkey");
 
+    // owner filter keeps only that maker's fills.
+    let mine = rest_shim::get_fills(&pool, market, 0, Some("MakerPubkey")).await;
+    assert_eq!(mine.as_array().unwrap().len(), 2, "both fills are MakerPubkey's");
+    let other = rest_shim::get_fills(&pool, market, 0, Some("SomeoneElse")).await;
+    assert_eq!(other.as_array().unwrap().len(), 0, "no fills for a stranger");
+
     // since filter excludes everything when in the future.
-    let none = rest_shim::get_fills(&pool, market, 9_999_999_999).await;
+    let none = rest_shim::get_fills(&pool, market, 9_999_999_999, None).await;
     assert_eq!(none.as_array().unwrap().len(), 0);
 
     // oi handler returns rows with string oi values.

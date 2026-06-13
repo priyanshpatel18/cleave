@@ -10,7 +10,7 @@
 #[allow(dead_code)]
 mod surface;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
@@ -28,7 +28,7 @@ use cleave_backend_core::{
 use solana_address::Address;
 use solana_signer::Signer;
 
-use surface::{float_to_micro, mark_greeks, years_to_expiry};
+use surface::{float_to_micro, mark_greeks, quotable_iv, realized_vol_ewma, years_to_expiry};
 
 fn now_ts() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64
@@ -56,13 +56,24 @@ async fn main() -> Result<()> {
     let rpc = dual();
     let signer = load_keypair()?;
     let interval = config::env_num("CLEAVE_PRICING_INTERVAL_MS", 1000.0) as u64;
-    // Annualised IV to price marks at until the on-chain smile feeds the SVI fit.
-    let iv = config::env_num("CLEAVE_PRICING_IV", 0.65);
+    // Seed/fallback IV used while realised-vol history warms up or spot is
+    // overridden; once enough oracle samples accrue, marks price off the live
+    // realised volatility of the same Pyth feed settlement reads.
+    let iv_seed = config::env_num("CLEAVE_PRICING_IV", 0.65);
+    // Realised-vol IV estimator knobs (all env-tunable, no redeploy needed).
+    let iv_premium = config::env_num("CLEAVE_IV_PREMIUM", 1.0); // vol-risk premium multiplier
+    let iv_floor = config::env_num("CLEAVE_IV_FLOOR", 0.10);
+    let iv_cap = config::env_num("CLEAVE_IV_CAP", 3.0);
+    let iv_lambda = config::env_num("CLEAVE_IV_EWMA_LAMBDA", 0.97);
+    let iv_min_returns = config::env_num("CLEAVE_IV_MIN_RETURNS", 30.0) as usize;
+    let iv_hist_cap = config::env_num("CLEAVE_IV_HIST_CAP", 600.0) as usize; // ~10min @1s
     let max_age = config::env_num("CLEAVE_SPOT_MAX_AGE_SECS", 120.0) as i64;
     let rediscover_ms = config::env_num("CLEAVE_DISCOVERY_INTERVAL_MS", 60_000.0) as u64;
 
     let mut entries = markets::discover(&rpc.base).await?;
     let mut last_discover = Instant::now();
+    // Rolling per-oracle spot history (unix_secs, price) for realised-vol IV.
+    let mut spot_hist: HashMap<Address, VecDeque<(i64, f64)>> = HashMap::new();
     tracing::info!(markets = entries.len(), "pricing started");
 
     loop {
@@ -97,6 +108,24 @@ async fn main() -> Result<()> {
                     Some(s) => *s,
                     None => {
                         let s = fetch_spot(&rpc, &m.data.oracle).await;
+                        // Record fresh samples for the realised-vol estimator,
+                        // deduped by publish_time so a static Pyth slot doesn't
+                        // inject a zero-dt return.
+                        if let Some(sample) = s {
+                            if oracle::is_fresh(&sample, now, max_age) {
+                                let buf = spot_hist.entry(m.data.oracle).or_default();
+                                let newer = buf
+                                    .back()
+                                    .map(|&(t, _)| sample.publish_time > t)
+                                    .unwrap_or(true);
+                                if newer && sample.price_usd > 0.0 {
+                                    buf.push_back((sample.publish_time, sample.price_usd));
+                                    while buf.len() > iv_hist_cap {
+                                        buf.pop_front();
+                                    }
+                                }
+                            }
+                        }
                         spot_cache.insert(m.data.oracle, s);
                         s
                     }
@@ -122,6 +151,14 @@ async fn main() -> Result<()> {
             let strike = m.data.strike as f64 / 1e6;
             let kind = kind_of(m.data.kind);
             let t = years_to_expiry(m.data.expiry_ts, now);
+            // Realised-vol IV off this oracle's recent spot path; falls back to
+            // the seed IV until enough samples accrue (or spot is overridden).
+            let iv = match spot_hist.get_mut(&m.data.oracle) {
+                Some(buf) => realized_vol_ewma(buf.make_contiguous(), iv_min_returns, iv_lambda)
+                    .map(|rv| quotable_iv(rv, iv_premium, iv_floor, iv_cap))
+                    .unwrap_or(iv_seed),
+                None => iv_seed,
+            };
             let (mark, iv_bps) = mark_greeks(spot, strike, t, iv, kind);
 
             let ix = UpdateGreeks {

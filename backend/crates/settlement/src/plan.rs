@@ -46,6 +46,64 @@ pub fn payout_per_long(final_mark: u64, strike: u64, kind: OptionKind) -> u64 {
     }
 }
 
+/// Collateral scaling: `payout_per_long = intrinsic * contract_size / SCALE_UNIT`,
+/// matching the on-chain `apply_settlement`.
+const SCALE_UNIT: u128 = 1_000_000;
+
+/// Explicit post-settlement solvency invariant. The venue is fully collateralised
+/// at strike, so vault + insurance should always cover the total amount owed to
+/// longs; this makes that guarantee checkable instead of trusting saturating math.
+/// It also surfaces the on-chain `intrinsic().min(strike)` cap, under which a
+/// deep-ITM long is paid less than its true intrinsic value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Solvency {
+    /// Total owed to all longs at settlement (micro-collateral).
+    pub total_payout: u128,
+    /// Vault + insurance balance available (micro-collateral).
+    pub available: u128,
+    /// Amount by which `available` falls short of `total_payout` (0 = solvent).
+    pub shortfall: u128,
+    /// Per-contract intrinsic lost to the `min(strike)` cap (0 = cap not binding).
+    pub capped_loss_per_long: u64,
+}
+
+impl Solvency {
+    pub fn is_solvent(&self) -> bool {
+        self.shortfall == 0
+    }
+    pub fn cap_binding(&self) -> bool {
+        self.capped_loss_per_long > 0
+    }
+}
+
+/// Build the solvency report for a settled market. `payout_per_long` is the
+/// on-chain (already capped + scaled) value from the Settlement account.
+#[allow(clippy::too_many_arguments)]
+pub fn solvency_report(
+    oi_long: u64,
+    payout_per_long: u64,
+    vault_balance: u64,
+    insurance_balance: u64,
+    strike: u64,
+    contract_size: u64,
+    final_mark: u64,
+    kind: OptionKind,
+) -> Solvency {
+    let total_payout = (oi_long as u128) * (payout_per_long as u128);
+    let available = vault_balance as u128 + insurance_balance as u128;
+    let shortfall = total_payout.saturating_sub(available);
+
+    // Per-unit intrinsic ABOVE the strike cap, scaled like payout_per_long.
+    let raw = match kind {
+        OptionKind::Call => final_mark.saturating_sub(strike),
+        OptionKind::Put => strike.saturating_sub(final_mark),
+    };
+    let over_cap = raw.saturating_sub(strike);
+    let capped_loss_per_long = ((over_cap as u128) * (contract_size as u128) / SCALE_UNIT) as u64;
+
+    Solvency { total_payout, available, shortfall, capped_loss_per_long }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -139,6 +197,35 @@ mod tests {
         assert_eq!(payout_per_long(80, 100, OptionKind::Call), 0);
         // ATM => 0.
         assert_eq!(payout_per_long(100, 100, OptionKind::Call), 0);
+    }
+
+    #[test]
+    fn solvency_ok_when_vault_covers_payout() {
+        // 10 longs * 50 payout = 500 owed; vault 400 + insurance 100 = 500.
+        let r = solvency_report(10, 50, 400, 100, 100, 1_000_000, 150, OptionKind::Call);
+        assert_eq!(r.total_payout, 500);
+        assert_eq!(r.available, 500);
+        assert!(r.is_solvent());
+        assert_eq!(r.shortfall, 0);
+        assert!(!r.cap_binding()); // mark 150 <= 2*strike, cap not binding
+    }
+
+    #[test]
+    fn solvency_flags_shortfall() {
+        // 10 longs * 50 = 500 owed; only 300 available => 200 short.
+        let r = solvency_report(10, 50, 200, 100, 100, 1_000_000, 150, OptionKind::Call);
+        assert!(!r.is_solvent());
+        assert_eq!(r.shortfall, 200);
+    }
+
+    #[test]
+    fn solvency_flags_strike_cap_on_deep_itm_call() {
+        // final_mark 350, strike 100 => raw intrinsic 250, capped at 100.
+        // payout_per_long passed in is the on-chain capped value (100).
+        let r = solvency_report(1, 100, 100, 0, 100, 1_000_000, 350, OptionKind::Call);
+        assert!(r.cap_binding());
+        // lost per long = (250 - 100) * contract_size/SCALE = 150.
+        assert_eq!(r.capped_loss_per_long, 150);
     }
 
     #[test]
