@@ -208,8 +208,8 @@ export default function OrderForm() {
         >
           {(
             [
-              ["bid", "Buy / Long"],
-              ["ask", "Sell / Short"],
+              ["bid", "Buy"],
+              ["ask", "Sell"],
             ] as [Side, string][]
           ).map(([s, label]) => {
             const active = side === s;
