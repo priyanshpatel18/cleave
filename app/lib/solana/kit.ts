@@ -32,9 +32,7 @@ import type { WalletContextState } from "@solana/wallet-adapter-react";
 
 import { clusterEndpoints } from "@/lib/solana/cluster";
 
-// ---------- RPC factories ----------
 // Module-level singletons: one kit `Rpc` per endpoint.
-
 let baseRpcSingleton: Rpc<SolanaRpcApi> | null = null;
 let erRpcSingleton: Rpc<SolanaRpcApi> | null = null;
 
@@ -45,8 +43,6 @@ export function createBaseRpc(): Rpc<SolanaRpcApi> {
 export function createErRpc(): Rpc<SolanaRpcApi> {
   return (erRpcSingleton ??= createSolanaRpc(clusterEndpoints.erRpcUrl));
 }
-
-// ---------- Wallet → kit signer adapter ----------
 
 /**
  * A kit signer backed by a wallet-adapter wallet. Beyond the standard
@@ -171,8 +167,6 @@ function assembleVersionedTxBytes(
   return out;
 }
 
-// ---------- Blockhash helper ----------
-
 export async function getRecentBlockhashForBase(rpc: Rpc<SolanaRpcApi>) {
   const { value } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
   return value;
@@ -182,8 +176,6 @@ export async function getRecentBlockhashForEr(rpc: Rpc<SolanaRpcApi>) {
   const { value } = await rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
   return value;
 }
-
-// ---------- Single-instruction send helpers ----------
 
 type AnyInstruction = Parameters<typeof appendTransactionMessageInstruction>[0];
 
@@ -305,8 +297,6 @@ export function sendIxsToEr(
   return signAndSend(rpc, signer, ixs, true);
 }
 
-// ---------- internals ----------
-
 async function pollSignatureConfirmed(
   rpc: Rpc<SolanaRpcApi>,
   signature: Parameters<typeof rpc.getSignatureStatuses>[0][number],
@@ -336,8 +326,6 @@ async function pollSignatureConfirmed(
   );
 }
 
-// ---------- exports for convenience ----------
-
 export type { Rpc, SolanaRpcApi, TransactionPartialSigner };
 
 /** Construct an `Address` from a v1 `PublicKey` or base58 string. */
@@ -346,9 +334,7 @@ export function pkToAddress(pk: PublicKey | string): Address {
   return address(s);
 }
 
-/**
- * Base58-encode a raw 32-byte address. Useful for debugging.
- */
+/** Base58-encode a raw 32-byte address. */
 export function addressFromBytes(bytes: Uint8Array): Address {
   if (bytes.length !== 32) {
     throw new Error(
@@ -359,9 +345,8 @@ export function addressFromBytes(bytes: Uint8Array): Address {
   return address(s);
 }
 
-// Re-export `address` so consumers don't need to import @solana/kit
-// directly for the most common need.
+// Re-export `address` so consumers don't need to import @solana/kit directly.
 export { address };
 
-// Helper to silence "unused" lint when a tx ref is needed.
+// Silences "unused" lint when a tx ref is needed.
 export type Web3TxAlias = Web3Transaction;

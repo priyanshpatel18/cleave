@@ -34,10 +34,7 @@ export const MAX_MM_ENTRIES = 32;
 
 // ---------- Asset helper ----------
 
-/**
- * Pads or truncates `s` to exactly 8 bytes (on-chain `Market.asset: [u8;8]`).
- * Padding uses ASCII space so the value is debuggable in logs.
- */
+/** Pad/truncate `s` to exactly 8 bytes (`Market.asset: [u8;8]`); ASCII-space pad keeps it log-readable. */
 export function assetBytes(s: string): Uint8Array {
   const out = new Uint8Array(8).fill(0x20);
   const enc = new TextEncoder().encode(s);

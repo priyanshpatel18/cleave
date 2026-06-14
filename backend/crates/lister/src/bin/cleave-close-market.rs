@@ -50,7 +50,6 @@ async fn main() -> Result<()> {
         .parse()
         .map_err(|_| anyhow!("bad token account pubkey"))?;
 
-    // Build a MarketEntry from the on-chain account.
     let mkt_acc = rpc.base.account(&market_key).await?
         .ok_or_else(|| anyhow!("market {market_key} not found"))?;
     let data = cleave_backend_core::sdk::accounts::Market::from_bytes(&mkt_acc.data)

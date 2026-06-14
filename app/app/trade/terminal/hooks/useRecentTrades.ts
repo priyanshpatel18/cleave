@@ -52,7 +52,7 @@ export function useRecentTrades(): TradesState {
   // Live prints, pushed over the WS the instant a fill lands.
   const [live, setLive] = useState<Trade[]>([]);
   useEffect(() => {
-    setLive([]); // market switched - drop the old market's prints
+    setLive([]); // market switched: drop the old market's prints
     if (idx === null) return;
     return subscribeTrades(idx, (t) => {
       const trade: Trade = {

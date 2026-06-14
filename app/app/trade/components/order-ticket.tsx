@@ -42,16 +42,10 @@ type OptionType = "call" | "put";
 type OrderType = "limit" | "market";
 
 /**
- * Order ticket - buy / sell · call / put · strike · limit / market ·
- * size · price · valid_until_slot.
- *
- * Submit semantics:
- *
- *   1. If the connected wallet does not yet have a TraderAccount for
- *      the active market, the submit button initializes one (real
- *      `init_trader_account` instruction → BASE layer).
- *   2. Otherwise, we attempt `submitPlaceOrder`, which currently throws
- *      a "not in IDL yet" error - wired so the failure surfaces in dev.
+ * Order ticket (buy/sell, call/put, strike, limit/market, size, price,
+ * valid_until_slot). Submit first initializes a TraderAccount if the wallet
+ * lacks one for the active market (init_trader_account on BASE), otherwise
+ * places the order via submitPlaceOrder.
  */
 export function OrderTicket() {
   const wallet = useWallet();

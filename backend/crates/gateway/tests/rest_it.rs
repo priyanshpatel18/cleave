@@ -45,7 +45,6 @@ async fn rest_handlers_against_live_db() {
         .execute(&pool)
         .await;
 
-    // Insert a market row.
     sqlx::query(
         "INSERT INTO markets (market, underlying, strike, expiry_ts, kind, fee_bps, market_idx, created_ts) \
          VALUES ($1, 'SOL', '1000000', 1700000000, 0, 5, 0, 1699000000) \
@@ -56,7 +55,6 @@ async fn rest_handlers_against_live_db() {
     .await
     .expect("insert market");
 
-    // Insert two fills.
     for (slot, seq, price) in [(10i64, 1i64, "1500000"), (11i64, 2i64, "1501000")] {
         sqlx::query(
             "INSERT INTO fills (market, slot, seq, price, qty, maker, taker_side, ts) \
@@ -72,7 +70,6 @@ async fn rest_handlers_against_live_db() {
         .expect("insert fill");
     }
 
-    // Insert two OI snapshots.
     for slot in [10i64, 11i64] {
         sqlx::query(
             "INSERT INTO oi_snapshots (market, slot, oi_long, oi_short, ts) \
@@ -133,7 +130,6 @@ async fn rest_handlers_against_live_db() {
     let iv = rest_shim::get_iv_history(&pool, market, 0).await;
     assert!(iv.is_array());
 
-    // cleanup.
     let _ = sqlx::query("DELETE FROM fills WHERE market = $1")
         .bind(market)
         .execute(&pool)

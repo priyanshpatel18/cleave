@@ -26,7 +26,6 @@ pub fn float_to_micro(x: f64, decimals: i32) -> u64 {
     if !scaled.is_finite() || scaled <= 0.0 {
         return 0;
     }
-    // round half-up
     scaled.floor() as u64 + if scaled.fract() >= 0.5 { 1 } else { 0 }
 }
 
@@ -55,7 +54,6 @@ pub fn build_surface(
     t: f64,
     market_prices: &[(f64, f64, Kind)],
 ) -> Vec<SurfacePoint> {
-    // Invert each price to an implied vol; keep only the strikes that resolve.
     let mut raw: Vec<(f64, f64, Kind)> = Vec::with_capacity(market_prices.len());
     for &(strike, price, kind) in market_prices {
         if let Some(iv) = implied_vol(price, forward, strike, t, kind, RATE) {
@@ -99,13 +97,10 @@ const SECS_PER_YEAR: f64 = 365.25 * 24.0 * 3600.0;
 
 /// Annualised realised volatility via an EWMA of per-second-normalised squared
 /// log returns over a `(unix_secs, price)` series ordered oldest -> newest.
-///
-/// Each squared log return is scaled by `SECS_PER_YEAR / dt` to an annualised
-/// instantaneous variance, so irregular sampling and gaps (a long `dt` with a
-/// small move reads as low instantaneous variance) are handled gracefully.
-/// `lambda` is the EWMA decay on that variance (RiskMetrics-style); larger =
-/// smoother/slower. Returns `None` until at least `min_returns` usable returns
-/// exist, so the caller can fall back to a seed vol while history warms up.
+/// Each squared return is scaled by `SECS_PER_YEAR / dt` to an annualised
+/// instantaneous variance, so irregular sampling and gaps are handled gracefully.
+/// `lambda` is the EWMA decay (RiskMetrics-style; larger = smoother). Returns
+/// `None` until `min_returns` usable returns exist so the caller can seed-fallback.
 pub fn realized_vol_ewma(samples: &[(i64, f64)], min_returns: usize, lambda: f64) -> Option<f64> {
     let lambda = lambda.clamp(0.0, 0.999_999);
     let mut var: Option<f64> = None;

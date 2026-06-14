@@ -29,12 +29,16 @@ let pool: Pool | null = null;
 let tableReady = false;
 async function claims(): Promise<Pool> {
   if (!pool) {
+    // 127.0.0.1, not localhost: Node prefers ::1 and Docker publishes IPv4.
+    const connectionString =
+      process.env.FAUCET_DATABASE_URL ??
+      "postgres://cleave:cleave@127.0.0.1:5433/cleave";
+    // Managed Postgres (e.g. Supabase pooler) requires SSL; local docker does not.
+    const isLocal = /@(127\.0\.0\.1|localhost)[:/]/.test(connectionString);
     pool = new Pool({
-      // 127.0.0.1, not localhost: Node prefers ::1 and Docker publishes IPv4.
-      connectionString:
-        process.env.FAUCET_DATABASE_URL ??
-        "postgres://cleave:cleave@127.0.0.1:5433/cleave",
+      connectionString,
       max: 2,
+      ssl: isLocal ? undefined : { rejectUnauthorized: false },
     });
   }
   if (!tableReady) {

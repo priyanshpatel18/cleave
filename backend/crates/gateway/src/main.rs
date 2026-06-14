@@ -349,8 +349,6 @@ async fn synth_loop(shared: Arc<Shared>, n: u16, depth: usize, levels: u16, chur
     }
 }
 
-// ---- HTTP / WS handlers ----
-
 async fn health(State(st): State<SharedState>) -> impl IntoResponse {
     let clients = st.shared.senders.lock().await.len();
     Json(json!({
@@ -571,7 +569,6 @@ async fn ws_client(socket: WebSocket, st: SharedState) {
 
     let (mut sink, mut stream) = socket.split();
 
-    // Forward task: drain mpsc -> ws binary frames.
     let forward = tokio::spawn(async move {
         while let Some(bytes) = rx.recv().await {
             if sink.send(Message::Binary(bytes)).await.is_err() {
@@ -580,7 +577,6 @@ async fn ws_client(socket: WebSocket, st: SharedState) {
         }
     });
 
-    // Recv loop.
     while let Some(Ok(msg)) = stream.next().await {
         let buf: Vec<u8> = match msg {
             Message::Binary(b) => b,
@@ -634,7 +630,6 @@ async fn ws_client(socket: WebSocket, st: SharedState) {
         }
     }
 
-    // Disconnect cleanup.
     forward.abort();
     st.shared.registry.lock().await.remove(id);
     st.shared.senders.lock().await.remove(&id);

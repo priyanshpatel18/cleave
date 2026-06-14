@@ -135,10 +135,6 @@ pub struct Header {
     pub market_idx: u16,
 }
 
-// --------------------------------------------------------------------------
-// Writer / Reader
-// --------------------------------------------------------------------------
-
 struct W(Vec<u8>);
 impl W {
     fn with_capacity(n: usize) -> Self {
@@ -219,10 +215,6 @@ pub fn read_header(buf: &[u8]) -> Result<Header, WireError> {
         market_idx: r.u16()?,
     })
 }
-
-// --------------------------------------------------------------------------
-// Encoders
-// --------------------------------------------------------------------------
 
 pub fn encode_snapshot(s: &OrderbookSnapshot) -> Vec<u8> {
     let mut w = W::with_capacity(HEADER_BYTES + 20 + (s.bids.len() + s.asks.len()) * 16);
@@ -332,10 +324,6 @@ pub fn encode_error(code: u16, message: &str) -> Vec<u8> {
     w.0.extend_from_slice(msg);
     w.done()
 }
-
-// --------------------------------------------------------------------------
-// Decoders
-// --------------------------------------------------------------------------
 
 fn expect(r: &mut R, t: MsgType) -> Result<u16, WireError> {
     if r.u8()? != t as u8 {

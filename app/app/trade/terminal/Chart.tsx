@@ -59,10 +59,8 @@ function timezoneOptions(timeZone: string) {
   return {
     localization: {
       timeFormatter: (t: Time) => crosshair.format(toDate(t)),
-      // Y-axis tick marks render at 2dp for a clean, readable scale. This is
-      // axis-only: the candle series keeps full 6-decimal precision (minMove
-      // 0.000001) so micro-moves aren't flattened, and the crosshair label
-      // still reads the underlying 6dp value.
+      // Y-axis at 2dp (axis-only); candle series keeps full 6dp so micro-moves
+      // aren't flattened, and the crosshair label still reads the 6dp value.
       tickmarksPriceFormatter: (prices: number[]) =>
         prices.map((p) => p.toFixed(2)),
     },
@@ -144,11 +142,9 @@ export default function Chart({
       borderDownColor: c.down,
       wickUpColor: c.up,
       wickDownColor: c.down,
-      // Micro precision: Pyth ticks land at the 5th-6th decimal; cent-level
-      // rounding (minMove 0.01) would flatten them into a flat candle. minMove
-      // 0.000001 keeps candle bodies/wicks at full 6dp precision; the crosshair
-      // label reads 6dp too. The y-axis is overridden to 2dp separately via
-      // localization.tickmarksPriceFormatter.
+      // Pyth ticks land at the 5th-6th decimal; cent-level rounding (minMove
+      // 0.01) would flatten them. minMove 0.000001 keeps full 6dp precision;
+      // y-axis is overridden to 2dp via localization.tickmarksPriceFormatter.
       priceFormat: { type: "price", precision: 6, minMove: 0.000001 },
     });
     chartRef.current = chart;
@@ -180,14 +176,12 @@ export default function Chart({
       series.update(next);
     };
 
-    // Seed with the current spot so the chart isn't blank until the next
-    // push lands.
+    // Seed with current spot so the chart isn't blank until the next push.
     if (seedRef.current !== null) apply(seedRef.current);
     const unsub = subscribeSpot((spotMicro) => apply(Number(spotMicro) / 1e6));
 
-    // Backfill history (last ~500 buckets), merging any live candle that
-    // accumulated while the fetch was in flight. setData replaces the seed
-    // ticks; live updates keep flowing through series.update afterwards.
+    // Backfill history (~500 buckets), merging any live candle accumulated
+    // while the fetch was in flight. setData replaces the seed ticks.
     let cancelled = false;
     const sinceTs = Math.floor(Date.now() / 1000) - bucketSecs * 500;
     fetchCandles(bucketSecs, sinceTs)

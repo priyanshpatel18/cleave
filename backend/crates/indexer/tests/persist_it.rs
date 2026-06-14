@@ -55,7 +55,6 @@ async fn writers_are_idempotent() {
         .expect("count fills");
     assert_eq!(count, fills.len() as i64, "fills insert must be idempotent");
 
-    // OI: insert and read back.
     persist::insert_oi(&pool, &market, slot, 42, 7, 1_700_000_000)
         .await
         .expect("insert oi");
@@ -70,7 +69,6 @@ async fn writers_are_idempotent() {
     assert_eq!(oi_long, "42");
     assert_eq!(oi_short, "7");
 
-    // Cleanup.
     for table in ["fills", "oi_snapshots"] {
         let q = format!("DELETE FROM {table} WHERE market = $1");
         sqlx::query(&q).bind(&market).execute(&pool).await.expect("cleanup");

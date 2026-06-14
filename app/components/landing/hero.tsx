@@ -162,7 +162,6 @@ function StatusStrip() {
         <span aria-hidden className="hidden h-3 w-px bg-border lg:block" />
         <span className="hidden lg:inline">Devnet</span>
 
-        {/* Engine-latency status indicator. */}
         <span className="ml-auto flex shrink-0 items-center gap-2">
           <span className="hidden text-muted-foreground/70 sm:inline">
             Engine latency

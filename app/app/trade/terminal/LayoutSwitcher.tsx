@@ -4,8 +4,8 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { LAYOUTS, setLayout, useLayout } from "./useLayout";
 
-// Navbar control for the terminal panel layout. Only shown on the trader
-// surface (/markets) since that is where the panels live.
+// Navbar control for the terminal panel layout; only shown on /trade where
+// the panels live.
 export function LayoutSwitcher() {
   const pathname = usePathname();
   const layout = useLayout();

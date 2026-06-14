@@ -138,7 +138,7 @@ async fn ensure_position(
             })
             .unwrap_or(0);
         if free >= want_collateral_micro {
-            return true; // delegated and sufficiently funded
+            return true;
         }
 
         // One top-up attempt per market per process - undelegating churns
@@ -336,7 +336,7 @@ async fn sweep_take(
     if makers.is_empty() {
         return 0; // nobody else quoting (yet)
     }
-    let fill = amount - want; // only what the book can actually fill
+    let fill = amount - want;
 
     let metas: Vec<AccountMeta> = makers
         .iter()
@@ -432,7 +432,7 @@ async fn rebalance_to_delta_band(
     if delta_pc.abs() < 1e-9 {
         return; // no directional sensitivity yet (greeks not posted)
     }
-    let net = pos.long_size as f64 - pos.committed_short as f64; // net contracts
+    let net = pos.long_size as f64 - pos.committed_short as f64;
     let net_delta = net * delta_pc;
     if net_delta.abs() <= band {
         return; // inside the risk band - passive quoting handles it
@@ -637,7 +637,6 @@ async fn main() -> Result<()> {
             let inventory: i128 = pos_state.as_ref()
                 .map(|p| p.long_size as i128 - p.committed_short as i128)
                 .unwrap_or(0);
-            // Free collateral = collateral − locked − premium_reserved
             let free_collateral: u64 = pos_state.as_ref()
                 .map(|p| {
                     p.collateral
@@ -645,7 +644,6 @@ async fn main() -> Result<()> {
                         .saturating_sub(p.premium_reserved)
                 })
                 .unwrap_or(0);
-            // Sellable capacity = short_size − committed_short − resting_sell
             let sellable: u64 = pos_state.as_ref()
                 .map(|p| {
                     p.short_size

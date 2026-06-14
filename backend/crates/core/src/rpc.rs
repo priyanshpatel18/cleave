@@ -200,20 +200,29 @@ pub fn is_delegated(owner: &Address) -> bool {
     *owner == delegation_program_id()
 }
 
-/// Load a signer from CLEAVE_KEYPAIR (path to a JSON byte array).
+/// Load a signer from CLEAVE_KEYPAIR (a keypair file path or an inline JSON
+/// byte array - see [`load_keypair_from_path`]).
 pub fn load_keypair() -> Result<Keypair> {
-    let path = keypair_path().ok_or_else(|| anyhow!("CLEAVE_KEYPAIR not set"))?;
-    load_keypair_from_path(&path)
+    let src = keypair_path().ok_or_else(|| anyhow!("CLEAVE_KEYPAIR not set"))?;
+    load_keypair_from_path(&src)
 }
 
-/// Load a keypair from an explicit path (supports `~` expansion).
-pub fn load_keypair_from_path(path: &str) -> Result<Keypair> {
-    let path = if let Some(rest) = path.strip_prefix('~') {
-        format!("{}{}", std::env::var("HOME").unwrap_or_default(), rest)
+/// Load a keypair from either an inline JSON byte array (the contents of an
+/// `id.json`, for hosts without a filesystem) or a path to such a file (`~`
+/// expanded). Detected by a leading `[`. Despite the name, the same loader
+/// backs CLEAVE_KEYPAIR, the MM keypairs, and the mint-authority keypair.
+pub fn load_keypair_from_path(src: &str) -> Result<Keypair> {
+    let src = src.trim();
+    let raw = if src.starts_with('[') {
+        src.to_owned()
     } else {
-        path.to_owned()
+        let path = if let Some(rest) = src.strip_prefix('~') {
+            format!("{}{}", std::env::var("HOME").unwrap_or_default(), rest)
+        } else {
+            src.to_owned()
+        };
+        fs::read_to_string(&path).with_context(|| format!("read keypair {path}"))?
     };
-    let raw = fs::read_to_string(&path).with_context(|| format!("read keypair {path}"))?;
     let bytes: Vec<u8> = serde_json::from_str(&raw).context("parse keypair json")?;
     Keypair::try_from(&bytes[..]).map_err(|e| anyhow!("bad keypair: {e}"))
 }

@@ -61,7 +61,6 @@ async fn run(
     println!("position : {position}");
     println!("owner    : {owner}");
 
-    // --- inspect current state ---
     let acc = base.account(&position).await.context("lookup position")?
         .ok_or_else(|| anyhow!("position account not found - run the MM first to initialize it"))?;
 
@@ -78,7 +77,7 @@ async fn run(
         pos.collateral, pos.locked, free
     );
 
-    // Fetch the market account to get collateral_mint and vault PDA.
+    // Need collateral_mint and vault PDA for the deposit.
     let pdas = pda::derive_pdas(&market_key);
     let mkt_acc = base.account(&market_key).await.context("lookup market")?
         .ok_or_else(|| anyhow!("market account not found"))?;

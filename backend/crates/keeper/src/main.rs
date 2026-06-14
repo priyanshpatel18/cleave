@@ -59,8 +59,8 @@ async fn tick(base: &Rpc, er: &Rpc, signer: &Keypair, m: &MarketEntry, fallback_
         }
     }
 
-    // Mark / book live on the ER while delegated. Refresh greeks when the
-    // schedule says so (or whenever there is no scheduler configured yet).
+    // Mark / book live on the ER while delegated. Refresh greeks on schedule
+    // (or whenever no scheduler is configured yet).
     let mark = decode_account::<MarkState>(er, &m.pdas.mark).await;
     let iv = policy::next_iv_bps(mark.as_ref(), fallback_iv);
     let spot = mark.as_ref().map(|x| x.spot).unwrap_or(0);
@@ -75,7 +75,6 @@ async fn tick(base: &Rpc, er: &Rpc, signer: &Keypair, m: &MarketEntry, fallback_
         let _ = er.send_ixs(signer, &[ix]).await;
     }
 
-    // crank_tick advances the on-chain schedule decision.
     let ct = CrankTick {
         cranker: signer.pubkey(),
         market: m.market,
@@ -87,7 +86,6 @@ async fn tick(base: &Rpc, er: &Rpc, signer: &Keypair, m: &MarketEntry, fallback_
     .instruction(CrankTickInstructionArgs { iv_bps: iv });
     let _ = er.send_ixs(signer, &[ct]).await;
 
-    // Commit the book when cadence says so.
     if let Some(book) = decode_account::<OrderBook>(er, &m.pdas.book).await {
         let slot = er.slot().await.unwrap_or(0);
         let d = policy::commit_due(&book, slot, now);

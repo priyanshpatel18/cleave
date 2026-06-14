@@ -385,10 +385,9 @@ export default function OrderBook() {
                 <div className="w-1/3 text-right">Size (SOL)</div>
                 <div className="w-1/3 text-right">Total (SOL)</div>
               </div>
-              {/* Binance-style split book: the spread bar is pinned at the
-                  vertical center; asks and bids each get their own half with
-                  an inner scrollbar. Asks anchor to the bottom of their half
-                  so the best ask always sits against the bar. */}
+              {/* Split book: spread bar pinned center; asks/bids each get a
+                  half with an inner scrollbar, asks anchored to the bottom so
+                  the best ask sits against the bar. */}
               <div className="flex-1 flex flex-col overflow-hidden py-1">
                 {viewMode !== "bids" && (
                   <div

@@ -18,8 +18,6 @@ import {
   type RestMarket,
 } from "@/lib/cleave/admin";
 
-// ---------- Market constants ----------
-
 export type MarketDef = {
   /** UI id. */
   id: string;
@@ -86,11 +84,8 @@ export function findMarketById(id: string): MarketDef | undefined {
   return MARKETS.find((m) => m.id === id);
 }
 
-// ---------- Live market registry ----------
-//
 // Gateway /markets rows (one per on-chain strike × kind) grouped per expiry
 // into `MarketDef`; the static `MARKETS` constant is the offline-dev fallback.
-
 const MONTHS = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -157,9 +152,7 @@ export function useMarkets(): readonly MarketDef[] {
   }, [data]);
 }
 
-// ---------- Active market store ----------
 // Module-scoped store so trading components share the selection without prop drilling.
-
 type Listener = () => void;
 const listeners = new Set<Listener>();
 let activeId: string = MARKETS[0]!.id;
@@ -213,8 +206,7 @@ export function useActiveMarket(): {
   return { market, markets, setMarketId };
 }
 
-// ---------- Active instrument store ----------
-// (strike, kind) within the active expiry; published by the order ticket so
+// Active instrument: (strike, kind) within the active expiry; published by the order ticket so
 // the gateway book/ticker streams the instrument actually on screen.
 
 export type OptionKindUi = "call" | "put";
@@ -306,8 +298,6 @@ export function useSeedInstrument(): void {
     });
   }, [rows, market.expiryUnixTs, strike]);
 }
-
-// ---------- Market PDA + account hook ----------
 
 export function useMarketPda(market: MarketDef) {
   return useQuery({

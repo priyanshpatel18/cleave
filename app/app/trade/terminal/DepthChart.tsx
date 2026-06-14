@@ -106,8 +106,8 @@ export default function DepthChart() {
     const plotH = H - PAD_T - PAD_B;
 
     // Pin the mid to the horizontal center: bids own the left half, asks the
-    // right half, each scaled to its own span so both walls fill their side no
-    // matter how lopsided the book is. The center line never drifts.
+    // right, each scaled to its own span so both walls fill regardless of
+    // book lopsidedness. The center line never drifts.
     const bestBidP = bidCurve.length ? bidCurve[bidCurve.length - 1].price : null;
     const bestAskP = askCurve.length ? askCurve[0].price : null;
     const mid =

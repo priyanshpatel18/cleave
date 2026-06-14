@@ -87,10 +87,10 @@ export default function OrderForm() {
           : 0n
       ) / 1e6
     : null;
-  // Max contracts the trader can SELL. The venue is fully collateralized, so a
-  // sell needs either an existing long to close (netting, market only), already
-  // written short capacity, or free collateral to write NEW short capacity
-  // (~strike per contract). submitPlaceOrder writes the shortfall in-tx.
+  // Max contracts the trader can SELL. Fully collateralized venue: a sell needs
+  // an existing long to close (netting, market only), already-written short
+  // capacity, or free collateral to write NEW capacity (~strike/contract).
+  // submitPlaceOrder writes the shortfall in-tx.
   const shortCapacity = p
     ? Number(p.shortSize - p.committedShort - p.restingSell)
     : null;
@@ -120,9 +120,9 @@ export default function OrderForm() {
     freeCollateral !== null && strikeUsd > 0
       ? Math.floor(freeCollateral / strikeUsd)
       : 0;
-  // Max sellable: a market sell nets an existing long first (netting), plus any
-  // written-but-unsold capacity, plus what we can write now from free collateral.
-  // A resting limit sell can't net the long, so it excludes longSize.
+  // Max sellable: a market sell nets an existing long first, plus written-but-
+  // unsold capacity, plus what we can write now from free collateral. A resting
+  // limit sell can't net the long, so it excludes longSize.
   const maxSell =
     (orderType === "Market" ? longSize : 0) +
     (shortCapacity ?? 0) +
@@ -199,7 +199,6 @@ export default function OrderForm() {
         <InitTraderBanner />
       </div>
 
-      {/* 1 · Side - the trade's first decision, segmented at the top. */}
       <div className="p-3 pb-0">
         <div
           role="tablist"
@@ -235,7 +234,6 @@ export default function OrderForm() {
         </div>
       </div>
 
-      {/* 2 · Order type */}
       <div className="flex items-center gap-1 p-3 pb-0">
         {ORDER_TYPES.map((t) => {
           const active = orderType === t;
@@ -264,7 +262,6 @@ export default function OrderForm() {
       </div>
 
       <div className="flex-1 flex flex-col gap-4 p-3 overflow-y-auto hide-scrollbar">
-        {/* 3 · Price (limit/stop only) */}
         {orderType !== "Market" && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
@@ -296,7 +293,6 @@ export default function OrderForm() {
           </div>
         )}
 
-        {/* 4 · Size in contracts */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <SectionLabel>Size · contracts</SectionLabel>
@@ -367,7 +363,6 @@ export default function OrderForm() {
           )}
         </div>
 
-        {/* 5 · Slippage (market orders) */}
         {orderType === "Market" && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
@@ -413,7 +408,6 @@ export default function OrderForm() {
           </div>
         )}
 
-        {/* 6 · Order summary - premium-denominated, options-aware. */}
         <div className="rounded-md border border-border bg-background/40 px-3 py-2.5 space-y-1.5 text-xs font-mono tabular-nums">
           <Row
             label="Premium"
@@ -460,7 +454,6 @@ export default function OrderForm() {
           </div>
         </div>
 
-        {/* 7 · ONE primary CTA, colored by side, verbose by intent. */}
         <div className="mt-auto space-y-2 pb-1">
           <Button
             onClick={() => void handleOrder()}

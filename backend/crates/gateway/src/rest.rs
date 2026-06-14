@@ -238,7 +238,6 @@ pub async fn get_candles(pool: &PgPool, period_secs: i64, since_i64: i64) -> Val
 /// Aggregate risk view per market: the latest commit_health row joined with the
 /// latest iv_history + oi_snapshot, plus settlement (if any).
 pub async fn get_risk(pool: &PgPool, market: &str) -> Value {
-    // Latest commit_health for the market.
     let health = sqlx::query(
         "SELECT market, slot, last_commit_slot, fills_since_commit, delegated, ts \
          FROM commit_health WHERE market = $1 ORDER BY slot DESC LIMIT 1",
@@ -259,7 +258,6 @@ pub async fn get_risk(pool: &PgPool, market: &str) -> Value {
         Err(e) => return err_value(&e),
     };
 
-    // Latest iv_history.
     let iv = sqlx::query(
         "SELECT market, slot, spot::text AS spot, mark_price::text AS mark_price, iv_bps, \
          delta::text AS delta, gamma::text AS gamma, vega::text AS vega, \
@@ -275,7 +273,6 @@ pub async fn get_risk(pool: &PgPool, market: &str) -> Value {
         Err(e) => return err_value(&e),
     };
 
-    // Latest oi snapshot.
     let oi = sqlx::query(
         "SELECT market, slot, oi_long::text AS oi_long, oi_short::text AS oi_short, ts \
          FROM oi_snapshots WHERE market = $1 ORDER BY slot DESC LIMIT 1",
@@ -294,7 +291,6 @@ pub async fn get_risk(pool: &PgPool, market: &str) -> Value {
         Err(e) => return err_value(&e),
     };
 
-    // Settlement (reuse handler).
     let settlement = get_settlement(pool, market).await;
 
     json!({

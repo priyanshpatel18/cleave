@@ -61,8 +61,7 @@ export default function TerminalView() {
   const ticker = useTicker(PAIR.binanceSymbol);
   const { price: pythPrice, status: pythStatus } = usePythPrice();
 
-  // Selected instrument's live option stats off the gateway. Seeding picks
-  // the live series automatically until the user clicks a strike.
+  // Seeding picks the live series automatically until the user clicks a strike.
   useSeedInstrument();
   const { market } = useActiveMarket();
   const instrument = useActiveInstrument();
@@ -100,8 +99,7 @@ export default function TerminalView() {
     { label: "Expiry", value: expiresIn },
   ];
 
-  // The layout switcher now lives in the navbar (Header); this reads the
-  // shared store it writes to.
+  // Layout switcher lives in the navbar (Header); this reads the shared store.
   const layout = useLayout();
 
   const getChartClasses = () => {
@@ -146,9 +144,8 @@ export default function TerminalView() {
     return `${base} lg:w-[348px] xl:w-[372px] lg:block lg:order-3`;
   };
 
-  // Big price truncated to 2dp; the 3rd-6th decimals render as a smaller
-  // muted suffix (exchange-style) so micro-ticks stay visible. Both parts
-  // derive from one truncation so they never disagree at rounding edges.
+  // Big price at 2dp; 3rd-6th decimals render as a muted suffix so micro-ticks
+  // stay visible. Both parts derive from one truncation to avoid edge mismatch.
   const micro6 = pythPrice !== null ? Math.floor(pythPrice * 1e6) : null;
   const livePrice =
     micro6 !== null ? (Math.floor(micro6 / 10000) / 100).toFixed(2) : ticker?.price ?? "-";
@@ -162,9 +159,7 @@ export default function TerminalView() {
           className={getChartClasses()}
           style={{ viewTransitionName: "chart-panel" }}
         >
-          {/* Ticker / stats bar */}
           <div className="h-14 flex items-center gap-3 sm:gap-5 px-3 sm:px-4 border-b border-border bg-card shrink-0 overflow-x-auto hide-scrollbar">
-            {/* Pair + live price */}
             <div className="flex items-center gap-3 shrink-0">
               <div className="flex items-center gap-2">
                 <PairIcon base="SOL" quote="USDC" size={20} />
@@ -208,7 +203,6 @@ export default function TerminalView() {
 
             <div className="h-8 w-px bg-border shrink-0" />
 
-            {/* Selected option stats: small label over large value */}
             {optionStats.map(({ label, value }) => (
               <div key={label} className="flex flex-col shrink-0">
                 <span className="text-[10px] font-medium uppercase tracking-[0.1em] text-muted-foreground leading-none">
@@ -221,7 +215,6 @@ export default function TerminalView() {
             ))}
           </div>
 
-          {/* Chart / Depth tabs + timeframe selector */}
           <div className="flex items-stretch justify-between px-4 border-b border-border bg-card shrink-0 h-9">
             <div className="flex items-end">
               {(["chart", "depth"] as const).map((v) => (
@@ -299,7 +292,6 @@ export default function TerminalView() {
         </div>
       </div>
 
-      {/* Mobile Order / Charts toggle */}
       <div className="lg:hidden fixed bottom-6 flex w-full justify-center pointer-events-none z-50">
         <div className="bg-card border border-border rounded-full p-1 flex space-x-1 pointer-events-auto shadow-xl">
           <button
@@ -338,7 +330,6 @@ export default function TerminalView() {
         </div>
       </div>
 
-      {/* Bottom panel (desktop) */}
       <div
         className="hidden lg:block border-t border-border bg-card"
         style={{ height: 260 }}

@@ -1,11 +1,9 @@
 "use client";
 
-// Canvas (DepthChart) and lightweight-charts need concrete color strings,
-// but cleave's design tokens are OKLCH CSS variables. Resolving them via
-// getComputedStyle yields a lab()/oklab() string in modern browsers, which
-// lightweight-charts' parser rejects. So we normalize every token to plain
-// rgb()/rgba() bytes through a 1x1 canvas - that keeps the terminal driven
-// by globals.css while emitting colors any consumer can parse.
+// Canvas (DepthChart) and lightweight-charts need concrete color strings, but
+// cleave's tokens are OKLCH CSS vars; getComputedStyle yields lab()/oklab()
+// which lightweight-charts' parser rejects. Normalize every token to plain
+// rgb()/rgba() bytes via a 1x1 canvas so any consumer can parse them.
 
 let _ctx: CanvasRenderingContext2D | null = null;
 

@@ -134,7 +134,7 @@ pub fn implied_vol(market_price: f64, spot: f64, strike: f64, t: f64, kind: Kind
     }
 }
 
-// ---- raw-SVI total-variance smile (Gatheral) ----
+// raw-SVI total-variance smile (Gatheral)
 
 #[derive(Debug, Clone, Copy)]
 pub struct SviParams {

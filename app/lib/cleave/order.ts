@@ -43,8 +43,6 @@ import {
 } from "@/lib/cleave/program";
 import { type MarketDef } from "@/lib/cleave/markets";
 
-// ---------- helpers ----------
-
 /**
  * A `MarketDef` is per-expiry but chain markets are keyed by (underlying,
  * strike, expiry, kind); first strike + call is the canonical account.
@@ -67,8 +65,6 @@ function canonicalStrikeMicro(market: MarketDef): bigint {
   const strike = market.strikes[0] ?? 0;
   return BigInt(Math.round(strike * 1e6));
 }
-
-// ---------- read-side: does the trader have a position yet? ----------
 
 export function usePosition(wallet: WalletContextState, market: MarketDef) {
   const traderPk = wallet.publicKey;
@@ -148,12 +144,6 @@ export function useTraderReadiness(
   });
 }
 
-// ---------- write-side: onboard a trader ----------
-
-/**
- * One base-layer tx: init Position if missing, deposit USDC, delegate to the
- * ER. Skips steps already done, so re-running heals a partial onboarding.
- */
 /**
  * Collateral deposited when a trader onboards (init Position → deposit →
  * delegate). Fixed so the Positions panel can use it as the PnL cost basis
@@ -161,6 +151,10 @@ export function useTraderReadiness(
  */
 export const ONBOARDING_DEPOSIT_MICRO = 1_000_000_000n; // 1000 USDC-Dev
 
+/**
+ * One base-layer tx: init Position if missing, deposit USDC, delegate to the
+ * ER. Skips steps already done, so re-running heals a partial onboarding.
+ */
 export async function submitInitTraderAccount(
   wallet: WalletContextState,
   // The LIVE on-chain market address (useActiveBookMarket().address).
@@ -231,8 +225,6 @@ export async function submitInitTraderAccount(
 
   return sendIxsToBase(base, signer, ixs);
 }
-
-// ---------- write-side: place an order ----------
 
 export type PlaceOrderInput = {
   side: "buy" | "sell";

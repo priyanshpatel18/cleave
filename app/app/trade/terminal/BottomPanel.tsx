@@ -189,17 +189,16 @@ function Positions() {
   const free = p.collateral - p.locked - p.premiumReserved;
   const usd = (v: bigint) => (Number(v) / 1e6).toFixed(2);
 
-  // Account PnL relative to the fixed onboarding deposit. No avg-entry is
-  // tracked on-chain, but equity = collateral (cash claim) + markValue (the
-  // open option's live worth), so PnL = equity − deposit. Updates in realtime
-  // with the mark and reconciles exactly to realized PnL once flattened.
+  // PnL vs the fixed onboarding deposit. No avg-entry on-chain, but
+  // equity = collateral (cash claim) + markValue (open option's live worth),
+  // so PnL = equity − deposit. Reconciles to realized PnL once flattened.
   const deposit = Number(ONBOARDING_DEPOSIT_MICRO) / 1e6;
   const equity = Number(p.collateral) / 1e6 + markValue;
   const pnl = equity - deposit;
   const havePnl = markMicro > 0n;
 
-  // Close = flatten the net position with a market order: sell a net long,
-  // buy back a net short. Requires opposing liquidity (the MM book).
+  // Flatten the net position with a market order (sell a long, buy back a
+  // short). Requires opposing liquidity (the MM book).
   async function onClose() {
     if (!marketAddress || net === 0) return;
     setClosing(true);
@@ -338,8 +337,7 @@ function OpenOrders() {
   );
 }
 
-// The connected wallet's own fills on the cleave protocol - never the
-// public market tape.
+// The connected wallet's own fills - never the public market tape.
 function TradeHistory() {
   const { trades, loading } = useMyTrades();
   return (

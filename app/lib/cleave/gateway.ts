@@ -270,8 +270,7 @@ function openSocket(): void {
     console.log("[ws] connected, subscribing to all markets");
     setStatus({ status: "live" });
     try {
-      // Wildcard subscribe; frames are routed by idx client-side, so no
-      // re-subscription on instrument switch.
+      // Wildcard subscribe; frames routed by idx client-side, so no re-subscribe on instrument switch.
       socket.send(
         encodeSubscribe({
           channels: [Channel.Orderbook, Channel.Ticker, Channel.Oi, Channel.Trades],

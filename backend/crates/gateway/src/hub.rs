@@ -9,8 +9,6 @@ use cleave_backend_core::wire::{
     self, read_header, LevelChange, MsgType, OrderbookSnapshot, SubscribeMsg, WireError,
 };
 
-// ---- MarketBook ----
-
 /// Holds the last `AggBook` per `market_idx` and computes level deltas between
 /// successive polls.
 #[derive(Debug, Default)]
@@ -74,8 +72,6 @@ fn now_ts() -> i64 {
         .unwrap_or(0)
 }
 
-// ---- SubRegistry ----
-
 #[derive(Debug, Clone, Default)]
 struct Sub {
     channels: Vec<u8>,
@@ -133,8 +129,6 @@ impl SubRegistry {
         self.subs.is_empty()
     }
 }
-
-// ---- Inbound client frame parsing ----
 
 /// A decoded inbound frame from a WS client.
 #[derive(Debug, Clone, PartialEq, Eq)]
