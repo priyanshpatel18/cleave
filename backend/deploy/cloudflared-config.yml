@@ -1,0 +1,13 @@
+# Cloudflare Tunnel config for the CLEAVE gateway. Exposes the gateway's
+# WS + REST + SSE (all on :8787) as wss://gateway.<domain> with auto-TLS and
+# no inbound ports. Install to /etc/cloudflared/config.yml.
+#
+# Fill TUNNEL_ID + hostname after `cloudflared tunnel create cleave` (see README).
+tunnel: TUNNEL_ID
+credentials-file: /etc/cloudflared/TUNNEL_ID.json
+
+ingress:
+  # WebSockets are proxied automatically; gateway REST/SSE share the same port.
+  - hostname: gateway.YOUR_DOMAIN
+    service: http://localhost:8787
+  - service: http_status:404

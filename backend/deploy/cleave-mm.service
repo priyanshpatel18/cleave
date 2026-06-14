@@ -1,0 +1,21 @@
+[Unit]
+Description=CLEAVE market makers (run-mm.sh: preflight + main MM + mm2..mm6)
+After=cleave-backend.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/cleave/backend
+Environment=PATH=/home/ubuntu/.cargo/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/bash run-mm.sh
+Restart=always
+RestartSec=10
+KillSignal=SIGTERM
+TimeoutStopSec=30
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=cleave-mm
+
+[Install]
+WantedBy=multi-user.target
