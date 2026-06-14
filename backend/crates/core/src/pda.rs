@@ -2,12 +2,30 @@
 //! `Address::find_program_address` (curve25519 feature).
 
 use cleave_sdk::types::OptionKind;
-use solana_address::Address;
+use solana_address::{address, Address};
 
 use crate::config::program_id;
 
+/// Classic SPL Token + Associated Token program ids. Collateral lives on the
+/// classic token program (not Token-2022) across the venue and tooling.
+const TOKEN_PROGRAM: Address = address!("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+const ASSOCIATED_TOKEN_PROGRAM: Address =
+    address!("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+
 fn pda(seeds: &[&[u8]]) -> Address {
     Address::find_program_address(seeds, &program_id()).0
+}
+
+/// The associated token account (ATA) for `owner` holding `mint` on the classic
+/// SPL Token program. Mirrors spl-associated-token-account's derivation so
+/// services derive their own collateral account instead of configuring it by
+/// hand (which let a stale account hold the wrong mint).
+pub fn associated_token_address(owner: &Address, mint: &Address) -> Address {
+    Address::find_program_address(
+        &[owner.as_ref(), TOKEN_PROGRAM.as_ref(), mint.as_ref()],
+        &ASSOCIATED_TOKEN_PROGRAM,
+    )
+    .0
 }
 
 pub fn market_pda(underlying: &Address, strike: u64, expiry_ts: i64, kind: OptionKind) -> Address {
@@ -123,5 +141,21 @@ mod tests {
         );
         assert_ne!(book_pda(&m), vault_pda(&m));
         assert_ne!(mark_pda(&m), settlement_pda(&m));
+    }
+
+    #[test]
+    fn ata_deterministic_and_seed_ordered() {
+        let owner = address!("So11111111111111111111111111111111111111112");
+        let mint = address!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+        assert_eq!(
+            associated_token_address(&owner, &mint),
+            associated_token_address(&owner, &mint)
+        );
+        // Owner and mint occupy distinct seed slots: swapping them must change
+        // the address (guards against a seed-order regression).
+        assert_ne!(
+            associated_token_address(&owner, &mint),
+            associated_token_address(&mint, &owner)
+        );
     }
 }

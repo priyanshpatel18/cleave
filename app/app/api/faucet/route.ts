@@ -47,11 +47,14 @@ async function claims(): Promise<Pool> {
 }
 
 function faucetKeypair(): Keypair {
-  const path = (process.env.FAUCET_KEYPAIR ?? "~/.config/solana/id.json").replace(
-    /^~/,
-    process.env.HOME ?? ""
-  );
-  return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(path, "utf8"))));
+  // Accept either an inline secret key (the JSON byte array, i.e. the contents
+  // of id.json) for hosts without a filesystem (Vercel), or a path to a keyfile
+  // for local dev. Default to the admin key path when unset.
+  const raw = (process.env.FAUCET_KEYPAIR ?? "~/.config/solana/id.json").trim();
+  const json = raw.startsWith("[")
+    ? raw
+    : fs.readFileSync(raw.replace(/^~/, process.env.HOME ?? ""), "utf8");
+  return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(json)));
 }
 
 export const runtime = "nodejs";

@@ -40,9 +40,9 @@ const MAGIC_PROGRAM: Address = address!("Magic1111111111111111111111111111111111
 const MAGIC_CONTEXT: Address = address!("MagicContext1111111111111111111111111111111");
 
 /// Make this market quotable for the MM key: initialize the Position if
-/// missing, deposit collateral when configured (CLEAVE_MM_DEPOSIT_MICRO +
-/// CLEAVE_MM_TOKEN, the MM's USDC token account), then delegate the Position
-/// to the ER so `place_order` can mutate it on the hot path. Idempotent.
+/// missing, deposit collateral when configured (CLEAVE_MM_DEPOSIT_MICRO, drawn
+/// from the MM wallet's ATA for the market's collateral mint), then delegate the
+/// Position to the ER so `place_order` can mutate it on the hot path. Idempotent.
 async fn ensure_position(
     rpc: &DualRpc,
     signer: &Keypair,
@@ -71,63 +71,50 @@ async fn ensure_position(
         .instruction()];
 
         let deposit_micro = config::env_num("CLEAVE_MM_DEPOSIT_MICRO", 0.0) as u64;
-        let token: Option<Address> = std::env::var("CLEAVE_MM_TOKEN")
-            .ok()
-            .and_then(|s| s.parse().ok());
-        match (deposit_micro, token) {
-            (amount, Some(owner_token)) if amount > 0 => {
-                // Pre-check the funding account: the deposit shares a tx with
-                // the position init, so a wrong mint or short balance reverts
-                // the whole bootstrap with an opaque on-chain error every tick.
-                match rpc.base.token_account_info(&owner_token).await {
-                    Ok(Some(t)) if t.mint != m.data.collateral_mint => {
-                        tracing::warn!(
-                            market = %m.market, token = %owner_token,
-                            have_mint = %t.mint, want_mint = %m.data.collateral_mint,
-                            "CLEAVE_MM_TOKEN holds the wrong mint - point it at a \
-                             token account of the market's collateral mint"
-                        );
-                        return false;
-                    }
-                    Ok(Some(t)) if t.amount < amount => {
-                        tracing::warn!(
-                            market = %m.market, token = %owner_token,
-                            balance_micro = t.amount, deposit_micro = amount,
-                            "insufficient USDC for the configured deposit - fund \
-                             the MM token account or lower CLEAVE_MM_DEPOSIT_MICRO"
-                        );
-                        return false;
-                    }
-                    Ok(None) => {
-                        tracing::warn!(
-                            market = %m.market, token = %owner_token,
-                            "CLEAVE_MM_TOKEN account does not exist"
-                        );
-                        return false;
-                    }
-                    Err(e) => {
-                        tracing::warn!(market = %m.market, err = %e, "MM token lookup failed; retrying next tick");
-                        return false;
-                    }
-                    Ok(Some(_)) => {}
+        if deposit_micro > 0 {
+            // The MM's collateral account is the ATA of its own wallet for this
+            // market's collateral mint - derive it, never configure it (a stale
+            // configured account held the wrong mint after a mint swap).
+            let owner_token = pda::associated_token_address(&owner, &m.data.collateral_mint);
+            // Pre-check the funding account: the deposit shares a tx with the
+            // position init, so a short balance reverts the whole bootstrap with
+            // an opaque on-chain error every tick. (Mint is correct by
+            // derivation, so only existence + balance can fail.)
+            match rpc.base.token_account_info(&owner_token).await {
+                Ok(Some(t)) if t.amount < deposit_micro => {
+                    tracing::warn!(
+                        market = %m.market, token = %owner_token,
+                        balance_micro = t.amount, deposit_micro,
+                        "insufficient USDC for the configured deposit - fund \
+                         the MM ATA or lower CLEAVE_MM_DEPOSIT_MICRO"
+                    );
+                    return false;
                 }
-                ixs.push(
-                    Deposit {
-                        owner,
-                        market: m.market,
-                        position,
-                        collateral_mint: m.data.collateral_mint,
-                        owner_token,
-                        vault: m.pdas.vault,
-                        token_program: TOKEN_PROGRAM,
-                    }
-                    .instruction(DepositInstructionArgs { amount }),
-                );
+                Ok(None) => {
+                    tracing::warn!(
+                        market = %m.market, token = %owner_token,
+                        "MM collateral ATA does not exist - create it and fund it"
+                    );
+                    return false;
+                }
+                Err(e) => {
+                    tracing::warn!(market = %m.market, err = %e, "MM token lookup failed; retrying next tick");
+                    return false;
+                }
+                Ok(Some(_)) => {}
             }
-            (amount, None) if amount > 0 => {
-                tracing::warn!("CLEAVE_MM_DEPOSIT_MICRO set but CLEAVE_MM_TOKEN missing; skipping deposit");
-            }
-            _ => {}
+            ixs.push(
+                Deposit {
+                    owner,
+                    market: m.market,
+                    position,
+                    collateral_mint: m.data.collateral_mint,
+                    owner_token,
+                    vault: m.pdas.vault,
+                    token_program: TOKEN_PROGRAM,
+                }
+                .instruction(DepositInstructionArgs { amount: deposit_micro }),
+            );
         }
 
         match rpc.base.send_ixs(signer, &ixs).await {
@@ -161,25 +148,19 @@ async fn ensure_position(
         }
 
         let shortfall = want_collateral_micro.saturating_sub(free);
-        let token: Option<Address> = std::env::var("CLEAVE_MM_TOKEN")
-            .ok()
-            .and_then(|s| s.parse().ok());
+        let candidate = pda::associated_token_address(&owner, &m.data.collateral_mint);
         // Only undelegate if the funding account can actually cover the shortfall;
-        // otherwise we'd thrash delegation state to no effect.
-        let owner_token = match token {
-            Some(t) => match rpc.base.token_account_info(&t).await {
-                Ok(Some(ta)) if ta.mint == m.data.collateral_mint && ta.amount >= shortfall => t,
-                _ => {
-                    tracing::warn!(
-                        market = %m.market, free, want = want_collateral_micro, shortfall,
-                        "position under-funded for the ladder and CLEAVE_MM_TOKEN can't \
-                         cover the shortfall - quoting thin; mint more collateral to it"
-                    );
-                    topped.insert(m.market);
-                    return free > 0;
-                }
-            },
-            None => {
+        // otherwise we'd thrash delegation state to no effect. (Mint is correct
+        // by derivation; only the balance gates the top-up.)
+        let owner_token = match rpc.base.token_account_info(&candidate).await {
+            Ok(Some(ta)) if ta.amount >= shortfall => candidate,
+            _ => {
+                tracing::warn!(
+                    market = %m.market, free, want = want_collateral_micro, shortfall,
+                    token = %candidate,
+                    "position under-funded for the ladder and the MM ATA can't \
+                     cover the shortfall - quoting thin; mint more collateral to it"
+                );
                 topped.insert(m.market);
                 return free > 0;
             }

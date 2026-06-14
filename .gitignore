@@ -1,5 +1,10 @@
 node_modules/
-target/
+target/debug/
+target/deploy/
+target/flycheck0
+target/release
+target/sbpf*
+target/.rustc_info.json
 .next/
 dist/
 .anchor/

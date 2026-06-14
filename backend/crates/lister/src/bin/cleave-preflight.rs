@@ -23,7 +23,7 @@
 
 use anyhow::Result;
 use cleave_backend_core::{
-    config, init_tracing, markets,
+    config, init_tracing, markets, pda,
     rpc::{dual, load_keypair, load_keypair_from_path},
 };
 use solana_address::Address;
@@ -73,7 +73,6 @@ fn env_u64_or(var: &str, fallback: u64) -> u64 {
 struct MmCheck {
     label: String,
     pubkey: Address,
-    token: Option<Address>,
     deposit_micro: u64,
 }
 
@@ -83,16 +82,15 @@ async fn main() -> Result<()> {
     let rpc = dual();
 
     let default_deposit = config::env_num("CLEAVE_MM_DEPOSIT_MICRO", 0.0) as u64;
-    let default_token = env_addr("CLEAVE_MM_TOKEN");
 
     // Main MM (CLEAVE_KEYPAIR) + extra MMs (CLEAVE_MM2..6_KEYPAIR), mirroring
-    // run-all.sh's per-instance env fallbacks.
+    // run-all.sh's per-instance env fallbacks. Each MM's collateral account is
+    // the ATA of its wallet for the active collateral mint, derived below.
     let mut mms: Vec<MmCheck> = Vec::new();
     match load_keypair() {
         Ok(kp) => mms.push(MmCheck {
             label: "mm".into(),
             pubkey: kp.pubkey(),
-            token: default_token,
             deposit_micro: default_deposit,
         }),
         Err(e) => tracing::warn!(err = %e, "preflight: CLEAVE_KEYPAIR not loadable"),
@@ -105,7 +103,6 @@ async fn main() -> Result<()> {
             Ok(kp) => mms.push(MmCheck {
                 label: format!("mm{n}"),
                 pubkey: kp.pubkey(),
-                token: env_addr(&format!("CLEAVE_MM{n}_TOKEN")).or(default_token),
                 deposit_micro: env_u64_or(&format!("CLEAVE_MM{n}_DEPOSIT_MICRO"), default_deposit),
             }),
             Err(e) => tracing::warn!(mm = n, err = %e, "preflight: bad keypair"),
@@ -154,28 +151,21 @@ async fn main() -> Result<()> {
         let sol = rpc.base.balance(&mm.pubkey).await.unwrap_or(0);
         let sol_note = if sol < MIN_FEE_LAMPORTS { "  ⚠ low SOL for fees" } else { "" };
 
-        let Some(token) = mm.token else {
+        // The collateral account is the MM wallet's ATA for the active mint.
+        let Some(want) = mint else {
             if mm.deposit_micro > 0 {
-                eprintln!("    ✗ {:<4} {}  no token account configured (deposit set)", mm.label, mm.pubkey);
+                eprintln!("    ✗ {:<4} {}  no collateral mint known (set CLEAVE_COLLATERAL_MINT)", mm.label, mm.pubkey);
                 failures += 1;
             } else {
                 eprintln!("    ✓ {:<4} {}  no deposit configured{}", mm.label, mm.pubkey, sol_note);
             }
             continue;
         };
+        let token = pda::associated_token_address(&mm.pubkey, &want);
 
         match rpc.base.token_account_info(&token).await {
             Ok(Some(t)) => {
-                if let Some(want) = mint {
-                    if t.mint != want {
-                        eprintln!(
-                            "    ✗ {:<4} {}  token {} holds mint {} but markets use {}",
-                            mm.label, mm.pubkey, token, t.mint, want
-                        );
-                        failures += 1;
-                        continue;
-                    }
-                }
+                debug_assert_eq!(t.mint, want, "ATA must hold the mint it was derived from");
                 // Target = the higher of the per-market deposit budget and the
                 // configured collateral floor. Below it, mint the shortfall up
                 // to the floor (never burn) so every MM boots fully funded.
@@ -183,8 +173,8 @@ async fn main() -> Result<()> {
                 let mut amount = t.amount;
                 if amount < target {
                     let shortfall = target - amount;
-                    match (mint, &mint_authority) {
-                        (Some(want), Some(auth)) => {
+                    match &mint_authority {
+                        Some(auth) => {
                             let ix = mint_to_ix(&want, &token, &auth.pubkey(), shortfall);
                             match rpc.base.send_ixs(auth, &[ix]).await {
                                 Ok(sig) => {
@@ -206,7 +196,7 @@ async fn main() -> Result<()> {
                                 }
                             }
                         }
-                        _ => {
+                        None => {
                             eprintln!(
                                 "    ✗ {:<4} {}  USDC {:.2} < floor {:.2} (no mint authority to top up) - fund {}",
                                 mm.label, mm.pubkey,
@@ -234,24 +224,10 @@ async fn main() -> Result<()> {
         }
     }
 
-    // Keeper token mint sanity - settlement/liquidator/nuke withdraw to it.
-    if let (Some(keeper), Some(want)) = (env_addr("CLEAVE_KEEPER_TOKEN"), mint) {
-        match rpc.base.token_account_info(&keeper).await {
-            Ok(Some(t)) if t.mint != want => {
-                eprintln!(
-                    "    ✗ keeper    CLEAVE_KEEPER_TOKEN {} holds mint {} but markets use {} - \
-                     settlement withdrawals will revert (WrongCollateralMint)",
-                    keeper, t.mint, want
-                );
-                failures += 1;
-            }
-            Ok(None) => {
-                eprintln!("    ✗ keeper    CLEAVE_KEEPER_TOKEN {} does not exist", keeper);
-                failures += 1;
-            }
-            _ => eprintln!("    ✓ keeper    CLEAVE_KEEPER_TOKEN mint ok"),
-        }
-    }
+    // Keeper/settlement/liquidator/nuke withdraw to the admin's collateral ATA.
+    // The admin runs as CLEAVE_KEYPAIR, the same wallet as the main `mm` above,
+    // so that ATA is the very account the `mm` row already derives and verifies -
+    // no separate check needed (it can no longer hold the wrong mint).
 
     eprintln!();
     if failures > 0 {

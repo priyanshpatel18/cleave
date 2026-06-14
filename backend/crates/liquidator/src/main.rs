@@ -48,13 +48,10 @@ async fn market_positions(er: &Rpc, m: &MarketEntry) -> Result<Vec<(Address, Pos
     Ok(out)
 }
 
-async fn tick(
-    base: &Rpc,
-    er: &Rpc,
-    signer: &Keypair,
-    m: &MarketEntry,
-    keeper_token: Option<Address>,
-) -> Result<()> {
+async fn tick(base: &Rpc, er: &Rpc, signer: &Keypair, m: &MarketEntry) -> Result<()> {
+    // Liquidation proceeds go to the keeper's ATA for this market's collateral
+    // mint - derived, so it always matches the mint and can't be misconfigured.
+    let keeper_token = pda::associated_token_address(&signer.pubkey(), &m.data.collateral_mint);
     // Expired series settle at the oracle TWAP; margin no longer applies.
     if m.data.expiry_ts <= now_ts() {
         return Ok(());
@@ -80,14 +77,6 @@ async fn tick(
             continue;
         }
         tracing::info!(market = %m.market, position = %key, deficit, "position underwater");
-
-        let Some(keeper_token) = keeper_token else {
-            tracing::warn!(
-                position = %key,
-                "CLEAVE_KEEPER_TOKEN unset; skipping liquidate submission"
-            );
-            continue;
-        };
 
         let ix = Liquidate {
             keeper: signer.pubkey(),
@@ -119,24 +108,6 @@ async fn main() -> Result<()> {
     let signer = load_keypair()?;
     let interval = config::env_num("CLEAVE_LIQUIDATOR_INTERVAL_MS", 2000.0) as u64;
 
-    let keeper_token = match std::env::var("CLEAVE_KEEPER_TOKEN") {
-        Ok(s) if s.is_empty() => {
-            tracing::warn!("CLEAVE_KEEPER_TOKEN unset; submissions disabled");
-            None
-        }
-        Ok(s) => match s.parse::<Address>() {
-            Ok(a) => Some(a),
-            Err(e) => {
-                tracing::warn!(token = %s, err = %e, "bad CLEAVE_KEEPER_TOKEN; submissions disabled");
-                None
-            }
-        },
-        Err(_) => {
-            tracing::warn!("CLEAVE_KEEPER_TOKEN unset; submissions disabled");
-            None
-        }
-    };
-
     let rediscover_ms = config::env_num("CLEAVE_DISCOVERY_INTERVAL_MS", 60_000.0) as u64;
 
     let mut entries = markets::discover(&rpc.base).await?;
@@ -153,7 +124,7 @@ async fn main() -> Result<()> {
             last_discover = std::time::Instant::now();
         }
         for m in &entries {
-            if let Err(e) = tick(&rpc.base, &rpc.er, &signer, m, keeper_token).await {
+            if let Err(e) = tick(&rpc.base, &rpc.er, &signer, m).await {
                 tracing::warn!(market = %m.market, err = %e, "tick failed");
             }
         }
