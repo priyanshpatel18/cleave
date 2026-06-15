@@ -71,7 +71,13 @@ export function WalletConnectButton() {
   } = useWallet();
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  // `connecting` is also true during the silent autoConnect reconnect a
+  // returning wallet triggers on landing — which made the button read
+  // "Connecting…" though the user clicked nothing. Only surface that label
+  // once the user actually picks a wallet from the dialog.
+  const [userInitiated, setUserInitiated] = useState(false);
   const isBusy = connecting || disconnecting;
+  const showConnecting = connecting && userInitiated;
 
   const connectableWallets = useMemo(
     () => wallets.filter((w) => w.readyState !== WalletReadyState.Unsupported),
@@ -105,7 +111,7 @@ export function WalletConnectButton() {
           disabled={isBusy}
         >
           <RiWallet3Line data-icon="inline-start" />
-          {connecting ? "Connecting…" : "Connect wallet"}
+          {showConnecting ? "Connecting…" : "Connect wallet"}
         </Button>
 
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
@@ -127,6 +133,7 @@ export function WalletConnectButton() {
               wallets={connectableWallets}
               busy={isBusy}
               onSelect={(name) => {
+                setUserInitiated(true);
                 select(name);
                 setIsDialogOpen(false);
               }}
@@ -189,6 +196,7 @@ export function WalletConnectButton() {
             wallets={connectableWallets}
             busy={isBusy}
             onSelect={(name) => {
+              setUserInitiated(true);
               select(name);
               setIsDialogOpen(false);
             }}

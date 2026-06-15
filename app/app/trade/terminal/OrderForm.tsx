@@ -207,6 +207,16 @@ export default function OrderForm() {
   // Enable trading: initialize the Position, deposit collateral, and delegate
   // it to the ER in one signature (same flow the old onboarding banner ran).
   async function handleEnableTrading() {
+    // Hard funds gate: enabling deposits collateral, so a wallet with no test
+    // USDC (faucet / demo airdrop) cannot enable trading even if the disabled
+    // button state is stale or bypassed.
+    if (!funded) {
+      toast.error("Get test USDC first", {
+        description:
+          "Claim the faucet (top right) before enabling — it deposits collateral.",
+      });
+      return;
+    }
     if (!liveMarketAddress) {
       toast.error("No live market yet - wait for the gateway to connect");
       return;
