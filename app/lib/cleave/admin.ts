@@ -100,6 +100,25 @@ export async function fetchAdminSession(): Promise<AdminSession> {
   }
 }
 
+/**
+ * Is this pubkey on the admin whitelist? Checked on every wallet connect to
+ * reveal the Admin nav entry - NOT auth. Opening the dashboard still needs a
+ * signed session ([authenticateAdmin]). Fail closed.
+ */
+export async function fetchAdminCheck(wallet: string): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `/api/admin/check?wallet=${encodeURIComponent(wallet)}`,
+      { cache: "no-store" }
+    );
+    if (!res.ok) return false;
+    const data = (await res.json()) as { admin?: boolean };
+    return data.admin === true;
+  } catch {
+    return false;
+  }
+}
+
 export function buildAdminLoginMessage(wallet: string): string {
   return `CLEAVE admin login\nwallet=${wallet}\nts=${Math.floor(Date.now() / 1000)}`;
 }

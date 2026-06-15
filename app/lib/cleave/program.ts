@@ -26,6 +26,9 @@ const SETTLEMENT_SEED = new TextEncoder().encode("settlement");
 export const BOOK_SEED = new TextEncoder().encode("book");
 export const POSITION_SEED = new TextEncoder().encode("position");
 export const VAULT_SEED = new TextEncoder().encode("vault");
+export const LEDGER_SEED = new TextEncoder().encode("ledger");
+export const PLATFORM_SEED = new TextEncoder().encode("platform");
+export const PLATFORM_VAULT_SEED = new TextEncoder().encode("pvault");
 
 // ---------- Constants ----------
 
@@ -185,6 +188,49 @@ export async function findPositionPda(
     seeds: [
       POSITION_SEED,
       getAddressEncoder().encode(market),
+      getAddressEncoder().encode(owner),
+    ],
+  });
+  return [pda, bump] as const;
+}
+
+// ---------- Cross-market custody PDAs (mirror constants.rs) ----------
+
+/** Platform config PDA: `["platform", collateral_mint]`. */
+export async function findPlatformPda(
+  collateralMint: Address,
+  programAddress: Address = CLEAVE_PROGRAM_ADDRESS
+): Promise<readonly [Address, number]> {
+  const { 0: pda, 1: bump } = await getProgramDerivedAddress({
+    programAddress,
+    seeds: [PLATFORM_SEED, getAddressEncoder().encode(collateralMint)],
+  });
+  return [pda, bump] as const;
+}
+
+/** Platform vault token account PDA: `["pvault", collateral_mint]`. */
+export async function findPlatformVaultPda(
+  collateralMint: Address,
+  programAddress: Address = CLEAVE_PROGRAM_ADDRESS
+): Promise<readonly [Address, number]> {
+  const { 0: pda, 1: bump } = await getProgramDerivedAddress({
+    programAddress,
+    seeds: [PLATFORM_VAULT_SEED, getAddressEncoder().encode(collateralMint)],
+  });
+  return [pda, bump] as const;
+}
+
+/** User ledger PDA: `["ledger", collateral_mint, owner]`. */
+export async function findLedgerPda(
+  collateralMint: Address,
+  owner: Address,
+  programAddress: Address = CLEAVE_PROGRAM_ADDRESS
+): Promise<readonly [Address, number]> {
+  const { 0: pda, 1: bump } = await getProgramDerivedAddress({
+    programAddress,
+    seeds: [
+      LEDGER_SEED,
+      getAddressEncoder().encode(collateralMint),
       getAddressEncoder().encode(owner),
     ],
   });
