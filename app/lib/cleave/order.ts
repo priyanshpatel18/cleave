@@ -8,11 +8,8 @@ import {
   fetchMaybeMarket,
   fetchMaybeOrderBook,
   fetchMaybePosition,
-  getAllocateInstruction,
   getDelegatePositionInstruction,
   getDepositInstruction,
-  getInitializeLedgerInstruction,
-  getInitializePlatformInstruction,
   getInitializePositionInstruction,
   getPlaceOrderInstruction,
   getPlaceMarketOrderInstruction,
@@ -36,9 +33,7 @@ import {
   findMarketPdaCurrent,
   findBookPda,
   findPositionPda,
-  findLedgerPda,
-  findPlatformPda,
-  findPlatformVaultPda,
+  findVaultPda,
   findMarkPda,
   findAtaPda,
   findDelegationAccounts,
@@ -150,24 +145,15 @@ export function useTraderReadiness(
 }
 
 /**
- * Default collateral funded when a trader onboards. A *suggestion* the UI
- * prefills into an editable deposit field — the program accepts any amount.
- * Also reused by the Positions panel as a PnL cost-basis fallback.
+ * Collateral deposited when a trader onboards (init Position → deposit →
+ * delegate). Fixed so the Positions panel can use it as the PnL cost basis
+ * (no avg-entry is tracked on-chain). Keep the banner copy in sync.
  */
 export const ONBOARDING_DEPOSIT_MICRO = 1_000_000_000n; // 1000 USDC-Dev
 
 /**
- * One base-layer tx that onboards a trader under the cross-market collateral
- * model:
- *   - ensure the platform custody vault exists for the mint (venue infra),
- *   - ensure the user's cross-market `UserLedger` exists,
- *   - ensure the per-market `Position` exists,
- *   - `deposit(amount)` USDC into the platform vault (credits `ledger.free`),
- *   - `allocate(amount)` from the ledger into this market's position,
- *   - delegate the position to the ER.
- * Each step is skipped when already done, so re-running heals a partial
- * onboarding. `depositMicro` is user-chosen; pass 0 to only allocate existing
- * ledger balance (allocates `ONBOARDING_DEPOSIT_MICRO` of the pool by default).
+ * One base-layer tx: init Position if missing, deposit USDC, delegate to the
+ * ER. Skips steps already done, so re-running heals a partial onboarding.
  */
 export async function submitInitTraderAccount(
   wallet: WalletContextState,
@@ -192,44 +178,12 @@ export async function submitInitTraderAccount(
   }
   const collateralMint = marketAcc.data.collateralMint;
 
-  const [platformPda] = await findPlatformPda(collateralMint);
-  const [platformVaultPda] = await findPlatformVaultPda(collateralMint);
-  const [ledgerPda] = await findLedgerPda(collateralMint, traderAddr);
-
   const enc = await fetchEncodedAccount(base, positionPda);
   const exists = enc.exists;
   const delegated = exists && enc.programAddress !== CLEAVE_PROGRAM_ADDRESS;
   if (delegated) throw new Error("position already delegated; nothing to onboard");
 
-  const [platformEnc, ledgerEnc] = await Promise.all([
-    fetchEncodedAccount(base, platformPda),
-    fetchEncodedAccount(base, ledgerPda),
-  ]);
-
   const ixs = [];
-  // Platform custody vault for this mint (venue-wide; created once, self-heals).
-  if (!platformEnc.exists) {
-    ixs.push(
-      getInitializePlatformInstruction({
-        payer: signer,
-        collateralMint,
-        platform: platformPda,
-        platformVault: platformVaultPda,
-        tokenProgram: TOKEN_PROGRAM,
-      })
-    );
-  }
-  // The user's cross-market collateral ledger.
-  if (!ledgerEnc.exists) {
-    ixs.push(
-      getInitializeLedgerInstruction({
-        owner: signer,
-        collateralMint,
-        ledger: ledgerPda,
-      })
-    );
-  }
-  // Per-market position (working-margin mirror, delegated to the ER).
   if (!exists) {
     ixs.push(
       getInitializePositionInstruction({
@@ -239,34 +193,22 @@ export async function submitInitTraderAccount(
       })
     );
   }
-  // Deposit USDC into the platform vault → credits ledger.free.
   if (depositMicro > 0n) {
+    const [vaultPda] = await findVaultPda(marketPda);
     const ownerToken = await findAtaPda(traderAddr, collateralMint);
     ixs.push(
       getDepositInstruction({
         owner: signer,
+        market: marketPda,
+        position: positionPda,
         collateralMint,
-        platform: platformPda,
-        ledger: ledgerPda,
         ownerToken,
-        platformVault: platformVaultPda,
+        vault: vaultPda,
         tokenProgram: TOKEN_PROGRAM,
         amount: depositMicro,
       })
     );
   }
-  // Allocate the freshly funded collateral into this market's position so it
-  // can back orders once delegated.
-  const allocMicro = depositMicro > 0n ? depositMicro : ONBOARDING_DEPOSIT_MICRO;
-  ixs.push(
-    getAllocateInstruction({
-      owner: signer,
-      market: marketPda,
-      position: positionPda,
-      ledger: ledgerPda,
-      amount: allocMicro,
-    })
-  );
   const d = await findDelegationAccounts(positionPda);
   ixs.push(
     getDelegatePositionInstruction({
