@@ -190,6 +190,10 @@ export default function OrderForm() {
         orderType: orderType === "Market" ? "market" : "limit",
         size: contracts,
         limitPrice: limitPriceRaw ? limitPriceRaw / PRICE_SCALE : undefined,
+        // Re-bound off the live ER book per retry so the order survives a price
+        // move between quote and land (market orders only).
+        slippageBps:
+          orderType === "Market" ? Math.round(slippagePct * 100) : undefined,
       });
       toast.success(
         `${side === "bid" ? "Bought" : "Sold"} ${contracts} × ${instrumentLabel}`,

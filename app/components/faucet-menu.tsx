@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useWallet } from "@solana/wallet-adapter-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 function DropletIcon({ className }: { className?: string }) {
@@ -30,7 +31,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useTokenBalances } from "@/app/trade/terminal/hooks/useTokenBalances";
+import {
+  useTokenBalances,
+  TOKEN_BALANCES_KEY,
+} from "@/app/trade/terminal/hooks/useTokenBalances";
 
 /**
  * Navbar faucet: mints test USDC-Dev to the connected wallet
@@ -38,9 +42,21 @@ import { useTokenBalances } from "@/app/trade/terminal/hooks/useTokenBalances";
  */
 export function FaucetMenu() {
   const wallet = useWallet();
+  const queryClient = useQueryClient();
   const { quoteBalance } = useTokenBalances();
   const [fauceting, setFauceting] = useState(false);
   const [claimed, setClaimed] = useState(false);
+
+  // The mint can lag its `confirmed` status on a rate-limited RPC, so nudge the
+  // shared balance cache a few times — this flips the order form's
+  // Enable-trading gate without waiting for its 30s poll.
+  function refreshBalances() {
+    const bump = () =>
+      void queryClient.invalidateQueries({ queryKey: [TOKEN_BALANCES_KEY] });
+    bump();
+    setTimeout(bump, 2_000);
+    setTimeout(bump, 6_000);
+  }
 
   const funded = claimed || (quoteBalance !== null && quoteBalance > 0);
   const balance =
@@ -72,6 +88,7 @@ export function FaucetMenu() {
       }
       if (!res.ok) throw new Error(data.error ?? `faucet: ${res.status}`);
       setClaimed(true);
+      refreshBalances();
       toast.success(`${data.amount} test USDC minted to your wallet`, {
         description: data.signature,
       });

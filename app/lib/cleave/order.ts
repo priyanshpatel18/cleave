@@ -233,8 +233,22 @@ export type PlaceOrderInput = {
   orderType: "limit" | "market";
   size: number;
   limitPrice?: number;
+  // Slippage tolerance in basis points, market orders only. When set, the
+  // worst-price bound is recomputed from the live ER top-of-book on each
+  // (re)try; `limitPrice` is the fallback when the book read is empty.
+  slippageBps?: number;
   validUntilSlot?: bigint;
 };
+
+// CleaveError::SlippageExceeded — Anchor custom code 6031 (the 32nd variant in
+// programs/cleave/src/errors.rs). On-chain reverts surface from kit.ts as
+// `...{"Custom":6031}`. The revert is atomic (no fill persisted), so a slippage
+// failure is the one market-order error that's safe to retry with a fresh bound.
+const SLIPPAGE_EXCEEDED_CODE = 6031;
+function isSlippageRevert(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String(e);
+  return msg.includes(`"Custom":${SLIPPAGE_EXCEEDED_CODE}`);
+}
 
 export async function submitPlaceOrder(
   wallet: WalletContextState,
@@ -305,45 +319,73 @@ export async function submitPlaceOrder(
     return sendIxsToEr(erRpc, signer, writeIx ? [writeIx, ix] : [ix]);
   }
 
-  // Market order: every consumed maker's position PDA must ride along as a
-  // writable remaining account.
-  const book = await fetchMaybeOrderBook(erRpc, bookPda);
-  if (!book.exists) throw new Error("order book not found on the ER");
-  const ladder = side === Side.Buy ? book.data.asks : book.data.bids;
-
-  let want = amount;
-  const makers: Address[] = [];
-  for (const o of ladder) {
-    if (want <= 0n) break;
-    if (o.owner === traderAddr) break; // self-trade is rejected on-chain
-    if (!makers.includes(o.owner)) makers.push(o.owner);
-    want -= o.qty > want ? want : o.qty;
-  }
-  if (makers.length === 0) {
-    throw new Error("no liquidity on the book for a market order");
-  }
-
+  // Market order. The slippage bound and maker set are recomputed from the
+  // FRESH ER book on each attempt, then we retry on SlippageExceeded — that
+  // revert is atomic (no fill persisted), so resubmitting is safe. This is what
+  // lets an order survive a price move between quote and land: the worst-price
+  // the UI passed (computed off the laggy WS book) is only the fallback.
   const [markPda] = await findMarkPda(marketPda);
-  const ix = getPlaceMarketOrderInstruction({
-    trader: signer,
-    orderBook: bookPda,
-    position: positionPda,
-    market: marketPda, // optional remargin slots; pass the real accounts
-    mark: markPda,
-    side,
-    amount,
-    worstPrice: price,
-  });
+  const MAX_ATTEMPTS = 3;
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    // Every consumed maker's position PDA must ride along as a writable account.
+    const book = await fetchMaybeOrderBook(erRpc, bookPda);
+    if (!book.exists) throw new Error("order book not found on the ER");
+    const ladder = side === Side.Buy ? book.data.asks : book.data.bids;
 
-  const makerMetas = await Promise.all(
-    makers.map(async (owner) => {
-      const [pda] = await findPositionPda(marketPda, owner);
-      return { address: pda, role: AccountRole.WRITABLE } as const;
-    })
-  );
-  const withMakers = {
-    ...ix,
-    accounts: [...ix.accounts, ...makerMetas],
-  };
-  return sendIxsToEr(erRpc, signer, writeIx ? [writeIx, withMakers] : [withMakers]);
+    // Bound off the live top-of-book + tolerance; fall back to the UI's price.
+    const top = ladder[0]?.price;
+    let worstPrice = price;
+    if (top !== undefined && input.slippageBps !== undefined) {
+      const bps = BigInt(Math.max(0, Math.round(input.slippageBps)));
+      worstPrice =
+        side === Side.Buy
+          ? (top * (10_000n + bps) + 9_999n) / 10_000n // ceil: buy pays up to
+          : (top * (10_000n - bps)) / 10_000n; // floor: sell accepts down to
+    }
+
+    let want = amount;
+    const makers: Address[] = [];
+    for (const o of ladder) {
+      if (want <= 0n) break;
+      if (o.owner === traderAddr) break; // self-trade is rejected on-chain
+      if (!makers.includes(o.owner)) makers.push(o.owner);
+      want -= o.qty > want ? want : o.qty;
+    }
+    if (makers.length === 0) {
+      throw new Error("no liquidity on the book for a market order");
+    }
+
+    const ix = getPlaceMarketOrderInstruction({
+      trader: signer,
+      orderBook: bookPda,
+      position: positionPda,
+      market: marketPda, // optional remargin slots; pass the real accounts
+      mark: markPda,
+      side,
+      amount,
+      worstPrice,
+    });
+    const makerMetas = await Promise.all(
+      makers.map(async (owner) => {
+        const [pda] = await findPositionPda(marketPda, owner);
+        return { address: pda, role: AccountRole.WRITABLE } as const;
+      })
+    );
+    const withMakers = { ...ix, accounts: [...ix.accounts, ...makerMetas] };
+
+    try {
+      return await sendIxsToEr(
+        erRpc,
+        signer,
+        writeIx ? [writeIx, withMakers] : [withMakers]
+      );
+    } catch (e) {
+      lastErr = e;
+      // Retry only on the slippage revert; every other failure is terminal.
+      if (isSlippageRevert(e) && attempt < MAX_ATTEMPTS - 1) continue;
+      throw e;
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("market order failed");
 }
